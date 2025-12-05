@@ -2,6 +2,8 @@
 
 Quick reference for running the chatbot locally with PM2.
 
+pm2 start server.js --name "chatbot"; pm2 save
+
 ---
 
 ## Quick Reference
