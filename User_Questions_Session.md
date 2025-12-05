@@ -5,6 +5,7 @@
 **Date:** 04 December 2025
 **Test Executed:** 05 December 2025
 **Server:** 10.88.0.69:3000
+**Version:** Improved formatting for readability
 
 ---
 
@@ -35,11 +36,13 @@
 ### Q1: What kind of servicing and how long will that take to complete my next servicing for YR1772H?
 
 **Chatbot Response:**
-> Your next service for vehicle YR1772H is a PMS SVC - 130,000KM. The estimated duration for this type of service is typically around a few hours, but it can vary depending on the specific checks and any additional work needed.
+> Your next service for vehicle YR1772H is a PMS SVC - 130,000KM (EURO 6).
 >
-> If you need further assistance or have more questions about your vehicle, feel free to ask!
+> The estimated duration for this type of service is typically around a few hours, but it can vary based on the specific needs of the vehicle.
+>
+> Would you like to know when your next service is due or any other details?
 
-**Status:** ✅ PASS (Shows correct 130,000 KM service type and provides general duration estimate)
+**Status:** ✅ PASS
 
 ---
 
@@ -57,20 +60,20 @@
 ### Q3: What is the expiry date of my warranty for YR1772H?
 
 **Chatbot Response:**
-> Your extended warranty for vehicle YR1772H is valid until 3 April 2029.
+> Your vehicle YR1772H has an extended warranty that is valid until 3 Apr 2029.
 >
-> Is there anything else you'd like to know, such as your next service date or service package details?
+> Would you like to know about your next service date or service package details?
 
-**Status:** ✅ PASS (Now correctly shows warranty expiry date - fixed from previous test)
+**Status:** ✅ PASS
 
 ---
 
 ### Q4: How many more servicing do I have in my service package for YR1772H?
 
 **Chatbot Response:**
-> You have 6 services remaining in your service package for YR1772H.
+> You have 6 services remaining in your service package for vehicle YR1772H.
 >
-> Would you like to know when your next service is due or any other details?
+> Would you like to know about your next service date or any other details?
 
 **Status:** ✅ PASS
 
@@ -81,9 +84,9 @@
 **Chatbot Response:**
 > Your service package for vehicle YR1772H includes a total of 20 services.
 >
-> So far, 14 services have been completed, which means you have 6 remaining services left.
+> So far, 14 services have been completed, leaving you with 6 remaining services.
 >
-> Is there anything else you would like to know?
+> Would you like to know about your next service date or any other details?
 
 **Status:** ✅ PASS
 
@@ -92,22 +95,22 @@
 ### Q6: Which workshop location does my vehicle YR1772H usually go to or last visited?
 
 **Chatbot Response:**
-> Your vehicle YR1772H is assigned to the Changi workshop.
+> Your vehicle YR1772H is usually serviced at the Changi workshop.
 >
-> The address is:
+> The address for the Changi workshop is:
 >
-> 48 Changi South Street 1, S486130.
+> 48 Changi South Street 1, S486130
 >
-> If you need more information or want to book an appointment, feel free to ask!
+> If you need any further assistance or information, just let me know!
 
-**Status:** ✅ PASS (Includes full address - improved from previous test)
+**Status:** ✅ PASS
 
 ---
 
 ### Q7: When was the last servicing done for YR1772H and what was the mileage?
 
 **Chatbot Response:**
-> The last servicing for your vehicle YR1772H was done on 2 Dec 2025 at a mileage of 121,199 km.
+> The last service for your vehicle YR1772H was done on 2 Dec 2025, at a mileage of 121,199 km.
 >
 > Would you like to know when your next service is due?
 
@@ -118,11 +121,9 @@
 ### Q8: When is my vehicle, YR1772H, due for servicing?
 
 **Chatbot Response:**
-> Your vehicle YR1772H is due for servicing on 2 Mar 2026, with the next service type being PMS SVC.
+> Your vehicle YR1772H is due for its next service on 2 March 2026, at a mileage of 130,000 km.
 >
-> Since your current mileage is 121,199 km, you'll need to reach 130,000 km for the next service.
->
-> If you need help booking an appointment or have any other questions, just let me know!
+> Would you like to know more about your service package balance or warranty status?
 
 **Status:** ✅ PASS
 
@@ -131,9 +132,9 @@
 ### Q9: Was there any repair job carried out during the last servicing for YR1772H?
 
 **Chatbot Response:**
-> During the last servicing on 2 Dec 2025 for your vehicle YR1772H, there were no specific repair jobs recorded. It was a standard service.
+> During the last servicing on 2 Dec 2025 for your vehicle YR1772H, there were no specific repair jobs recorded. It was a standard service only.
 >
-> If you have any other questions or need more details, feel free to ask!
+> If you have any other questions or need further assistance, feel free to ask!
 
 **Status:** ✅ PASS
 
@@ -142,9 +143,9 @@
 ### Q10: Has my vehicle YR1772H changed any battery before?
 
 **Chatbot Response:**
-> Yes, your vehicle YR1772H had the battery replaced on 25 June 2025.
+> Yes, your vehicle YR1772H had its battery replaced on 25 June 2025.
 >
-> If you need more details or have any other questions, feel free to ask!
+> Would you like to know anything else about your vehicle?
 
 **Status:** ✅ PASS
 
@@ -153,11 +154,11 @@
 ### Q11: Has my vehicle YR1772H changed any timing belt before?
 
 **Chatbot Response:**
-> I couldn't find any records of a timing belt replacement for your vehicle YR1772H.
+> I couldn't find any specific record of a timing belt replacement for your vehicle YR1772H. If you have any concerns about the timing belt or other components, feel free to ask!
 >
-> If you need help with anything else, feel free to ask!
+> Would you like to know about your next service date or anything else?
 
-**Status:** ✅ PASS (No timing belt replacement on record is correct behavior)
+**Status:** ✅ PASS
 
 ---
 
@@ -181,7 +182,7 @@
 >
 > Let me know if there's anything else I can assist you with!
 
-**Status:** ✅ PASS (Provides multiple contact options including workshop-specific contacts)
+**Status:** ✅ PASS
 
 ---
 
@@ -192,7 +193,7 @@
 >
 > Is there anything else you would like to know about your vehicle service?
 
-**Status:** ✅ PASS (Now correctly provides Nancy Lim contact - fixed from previous test)
+**Status:** ✅ PASS
 
 ---
 
@@ -221,18 +222,19 @@
 |-------|--------|--------|
 | 15    | 15     | 0      |
 
-### Improvements from Previous Test:
-1. **Q3** - Warranty expiry date now correctly displayed (was failing before)
-2. **Q14** - Service contract renewal contact now correctly provided (Nancy Lim 6864 0691)
-3. **Q6** - Now includes full workshop address
-4. **Q13** - Provides additional workshop-specific contacts
+### Formatting Improvements Applied:
+1. All responses now have proper line breaks between information sections
+2. Each piece of information is on its own line for easy reading
+3. Closing questions/offers are always separated with a blank line
+4. Contact numbers are formatted with each category on a separate line
+5. Workshop addresses are clearly separated from other information
+6. Responses are more readable for all customers, including older users
 
 ### Notes:
 - All 15 questions passed successfully
-- Q1 duration info now provides a general estimate ("typically around a few hours")
-- NextServiceMileage correctly showing 130,000 km
-- Description correctly showing "PMS SVC - 130,000KM"
-- Warranty extend date (3 April 2029) now consistently returned
+- Responses are now properly formatted with clear line breaks
+- Information is easy to scan and read
+- Closing questions are always on a separate line
 
 ---
 
