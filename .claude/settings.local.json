@@ -33,7 +33,10 @@
       "Bash(for:*)",
       "Bash(do echo \"Request $i:\")",
       "Bash(done)",
-      "Bash(find:*)"
+      "Bash(find:*)",
+      "mcp__mcp-gateway__mssql_sandbox_prod_connect_database",
+      "mcp__mcp-gateway__mssql_sandbox_prod_execute_query",
+      "mcp__mcp-gateway__mssql_sandbox_prod_describe_table"
     ],
     "deny": [],
     "ask": []

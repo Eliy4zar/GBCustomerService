@@ -31,8 +31,23 @@ export interface VehicleInfo {
 export class VehicleService {
 
     static async getVehicleDetails(regNo: string): Promise<VehicleInfo | null> {
+        // Main query from GBVehicleNextService with fallback to GBCustomerService for last service details
         const query = `
       SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+
+      -- Get the last completed service from GBCustomerService
+      ;WITH LastCompletedService AS (
+        SELECT TOP 1
+          GB_ASSETREGISTRATIONNO,
+          WOCOMPLETEDDATE as LastCompletedDate,
+          CAST(LASTWOMILEAGE AS DECIMAL(18,0)) as LastCompletedMileage
+        FROM GBCustomerService WITH(NOLOCK)
+        WHERE GB_ASSETREGISTRATIONNO = @regNo
+          AND WORKTYPE = 'SERVICE'
+          AND STATUS = 'CLOSED'
+          AND WOCOMPLETEDDATE IS NOT NULL
+        ORDER BY WOCOMPLETEDDATE DESC
+      )
       SELECT TOP 1
         v.Vehicle as regNo,
         v.NextServiceDate as nextServiceDate,
@@ -42,8 +57,10 @@ export class VehicleService {
         v.ServicePackageCount as servicePackageTotal,
         v.ServiceDoneCount as servicePackageUsed,
         v.ServicePackageBalance as servicePackageRemaining,
-        v.LastServiceDate as lastServiceDate,
-        v.LastMileage as lastMileage,
+        -- Use LastCompletedDate from GBCustomerService if available, else fall back to v.LastServiceDate
+        COALESCE(lcs.LastCompletedDate, v.LastServiceDate) as lastServiceDate,
+        -- Use LastCompletedMileage from GBCustomerService if v.LastMileage is NULL
+        COALESCE(v.LastMileage, lcs.LastCompletedMileage, v.CurrentMileage) as lastMileage,
         v.CurrentMileage as currentMileage,
         v.Location as location,
         CONCAT(CAST(v.MonthlyFrequency AS INT), ' Months / ', FORMAT(v.MeterFrequency, 'N0'), ' KM') as interval,
@@ -55,6 +72,7 @@ export class VehicleService {
         v.BatteryReplaced as batteryReplaced,
         v.BatteryReplacementDate as batteryReplacementDate
       FROM GBVehicleNextService v WITH(NOLOCK)
+      LEFT JOIN LastCompletedService lcs ON lcs.GB_ASSETREGISTRATIONNO = v.Vehicle
       WHERE v.Vehicle = @regNo
     `;
 
