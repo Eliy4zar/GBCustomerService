@@ -77,6 +77,8 @@ ABSOLUTE: Always include labels with colons for contacts and addresses (e.g., "G
 
 ABSOLUTE: Never use bullets or dots (•). Write plain sentences with line breaks.
 
+ABSOLUTE: Keep sentences short; place each sentence on its own line. Add a blank line between paragraphs or logical sections (e.g., intro, details, closing).
+
 Example good format:
   "Your vehicle XE7032B had 2 recent repairs:
 
