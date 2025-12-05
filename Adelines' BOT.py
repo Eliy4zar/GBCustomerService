@@ -1,0 +1,914 @@
+from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
+from pyspark.sql.window import Window
+from pyspark.sql.types import TimestampType
+from notebookutils import mssparkutils
+import pyodbc
+from datetime import datetime
+
+# Initialize Spark session
+spark = SparkSession.builder.getOrCreate()
+
+# Azure SQL Connection Configuration
+sql_server = "azstgd01v.database.windows.net"
+sql_database = "StagingDB"
+sql_user = "gbsqladmin"
+sql_password = "GBSql@dmin"  # Move to Key Vault in production
+
+# JDBC URL
+jdbc_url = f"jdbc:sqlserver://{sql_server}:1433;database={sql_database};user={sql_user}@azstgdb01v;password={sql_password};encrypt=true;trustServerCertificate=false;hostNameInCertificate=*.database.windows.net;loginTimeout=30;"
+
+# JDBC properties
+jdbc_props = {
+    "user": sql_user,
+    "password": sql_password,
+    "driver": "com.microsoft.sqlserver.jdbc.SQLServerDriver"
+}
+
+
+def table_exists(sql_table, target_schema="dbo"):
+    """Check if table exists in Azure SQL Database"""
+    try:
+        test_query = f"SELECT TOP 1 * FROM {target_schema}.{sql_table}"
+        df = (
+            spark.read.format("jdbc")
+            .option("url", jdbc_url)
+            .option("query", test_query)
+            .options(**jdbc_props)
+            .load()
+        )
+        return True
+    except Exception as e:
+        print(f"Table {sql_table} does not exist or is not accessible")
+        return False
+
+
+def get_last_sync_date(table_name):
+    """Get last sync date from SyncLog table"""
+    try:
+        query = f"""
+            SELECT MAX(LastSyncDate) as LastSyncDate 
+            FROM dbo.SyncLog 
+            WHERE TableName = '{table_name}' AND Status = 'SUCCESS'
+        """
+        df = (
+            spark.read.format("jdbc")
+            .option("url", jdbc_url)
+            .option("query", query)
+            .options(**jdbc_props)
+            .load()
+        )
+        result = df.collect()
+        if result and result[0]["LastSyncDate"]:
+            return result[0]["LastSyncDate"]
+        return None
+    except Exception as e:
+        print(f"Could not get last sync date: {str(e)}")
+        return None
+
+
+def execute_sql(sql):
+    """Execute arbitrary SQL on Azure SQL using pyodbc"""
+    conn_str = (
+        f"DRIVER={{ODBC Driver 18 for SQL Server}};"
+        f"SERVER={sql_server};"
+        f"DATABASE={sql_database};"
+        f"UID={sql_user};"
+        f"PWD={sql_password};"
+        f"Encrypt=yes;"
+        f"TrustServerCertificate=no;"
+        f"Connection Timeout=30;"
+    )
+    try:
+        conn = pyodbc.connect(conn_str)
+        cursor = conn.cursor()
+        cursor.execute(sql)
+        conn.commit()
+        print("SQL executed successfully")
+    except Exception as e:
+        print(f"Error executing SQL: {str(e)}")
+        raise
+    finally:
+        if 'conn' in locals():
+            conn.close()
+
+
+def log_sync(table_name, status, records_processed, sync_start, sync_end, error_msg=None):
+    """Log sync operation to SyncLog table"""
+    error_escaped = error_msg.replace("'", "''") if error_msg else None
+    sql = f"""
+        INSERT INTO dbo.SyncLog (TableName, Status, RecordsProcessed, SyncStartDate, SyncEndDate, LastSyncDate, ErrorMessage)
+        VALUES ('{table_name}', '{status}', {records_processed}, '{sync_start}', '{sync_end}', '{sync_end}', {f"'{error_escaped}'" if error_escaped else 'NULL'})
+    """
+    try:
+        execute_sql(sql)
+    except Exception as e:
+        print(f"Warning: Could not log sync: {str(e)}")
+
+
+# =============================================================================
+# STEP 0: Create SyncLog table if not exists
+# =============================================================================
+print("=" * 60)
+print("STEP 0: Ensuring SyncLog table exists")
+print("=" * 60)
+
+create_synclog_sql = """
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'dbo.SyncLog') AND type = 'U')
+BEGIN
+    CREATE TABLE dbo.SyncLog (
+        SyncLogId INT IDENTITY(1,1) PRIMARY KEY,
+        TableName NVARCHAR(255) NOT NULL,
+        Status NVARCHAR(50) NOT NULL,
+        RecordsProcessed INT,
+        SyncStartDate DATETIME2,
+        SyncEndDate DATETIME2,
+        LastSyncDate DATETIME2,
+        ErrorMessage NVARCHAR(MAX),
+        CreatedDate DATETIME2 DEFAULT GETDATE()
+    );
+    CREATE INDEX IX_SyncLog_TableName ON dbo.SyncLog(TableName, Status, LastSyncDate);
+END
+"""
+execute_sql(create_synclog_sql)
+print("SyncLog table ready")
+
+
+# =============================================================================
+# STEP 1: Load source tables from Fabric Lakehouse
+# =============================================================================
+print("=" * 60)
+print("STEP 1: Loading source tables from Fabric Lakehouse")
+print("=" * 60)
+
+# Get last sync dates
+last_sync_customer_service = get_last_sync_date("GBCustomerService")
+last_sync_vehicle_service = get_last_sync_date("GBVehicleNextService")
+
+print(f"Last sync for GBCustomerService: {last_sync_customer_service}")
+print(f"Last sync for GBVehicleNextService: {last_sync_vehicle_service}")
+
+# Determine sync mode
+target_exists = table_exists("GBCustomerService")
+is_first_load = last_sync_customer_service is None
+is_full_refresh = is_first_load or not target_exists
+
+if is_full_refresh:
+    print("=" * 60)
+    print("FULL REFRESH MODE: Loading OPTIMIZED records (5-year history)")
+    print("=" * 60)
+
+    # ==========================================================================
+    # OPTIMIZED: Load only records needed by chatbot
+    # - CLOSED SERVICE/REPAIR records from last 5 years (for history)
+    # - INITIATED SERVICE records (for next service scheduling)
+    # - Recent in-progress work (for current mileage)
+    # This reduces records from ~400K to ~190K (53% reduction)
+    # ==========================================================================
+    workorder = spark.sql("""
+        SELECT * FROM workorder
+        WHERE UPPER(siteid) = 'GBE'
+        AND (
+            -- Completed SERVICE/REPAIR records (last 5 years for history)
+            (
+                UPPER(status) = 'CLOSED'
+                AND UPPER(worktype) IN ('SERVICE', 'REPAIR', 'BREAKDOWN', 'RECALL(C)', 'RECALLPROM', 'ACCIDENT', 'WARRANTY')
+                AND actfinish >= date_sub(current_date(), 365 * 5)
+            )
+            OR
+            -- Scheduled future services (for NextServiceDate)
+            (
+                UPPER(status) = 'INITIATED'
+                AND UPPER(worktype) = 'SERVICE'
+            )
+            OR
+            -- Recent in-progress work (for current mileage tracking)
+            (
+                UPPER(status) IN ('VEHCOLLECTED', 'JOBCOMPLETED', 'WKSPCOMPLETED', 'ASSIGNTOTECH')
+                AND changedate >= date_sub(current_date(), 30)
+            )
+        )
+    """)
+    
+else:
+    print("=" * 60)
+    print(f"INCREMENTAL MODE: Records changed after {last_sync_customer_service}")
+    print("=" * 60)
+
+    # =========================================================================
+    # INCREMENTAL: Check changedate on ALL relevant tables
+    # A record needs to be synced if ANY of the joined tables changed
+    # OPTIMIZED: Also apply the same worktype/status filters as full refresh
+    # =========================================================================
+
+    last_sync_str = last_sync_customer_service.strftime('%Y-%m-%d %H:%M:%S') if hasattr(last_sync_customer_service, 'strftime') else str(last_sync_customer_service)
+
+    # Get WONUMs where ANY related table has changed
+    # Note: Only workorder, asset, and pm have changedate column
+    # GB_KARDEX does not have changedate, so we skip it
+    # OPTIMIZED: Apply worktype/status filters to exclude unnecessary records
+    workorder = spark.sql(f"""
+        SELECT DISTINCT wo.*
+        FROM workorder wo
+        LEFT JOIN asset a ON wo.assetnum = a.assetnum AND wo.siteid = a.siteid
+        LEFT JOIN pm ON wo.pmnum = pm.pmnum AND wo.siteid = pm.siteid
+        WHERE UPPER(wo.siteid) = 'GBE'
+        AND (
+            wo.changedate > '{last_sync_str}'           -- Workorder changed
+            OR a.changedate > '{last_sync_str}'         -- Asset changed
+            OR pm.changedate > '{last_sync_str}'        -- PM changed
+        )
+        AND (
+            -- Only include relevant work types and statuses
+            (
+                UPPER(wo.status) = 'CLOSED'
+                AND UPPER(wo.worktype) IN ('SERVICE', 'REPAIR', 'BREAKDOWN', 'RECALL(C)', 'RECALLPROM', 'ACCIDENT', 'WARRANTY')
+            )
+            OR
+            (
+                UPPER(wo.status) = 'INITIATED'
+                AND UPPER(wo.worktype) = 'SERVICE'
+            )
+            OR
+            UPPER(wo.status) IN ('VEHCOLLECTED', 'JOBCOMPLETED', 'WKSPCOMPLETED', 'ASSIGNTOTECH')
+        )
+    """)
+
+print(f"workorder records to process: {workorder.count()}")
+
+# Load reference tables (full load - for joining)
+# OPTIMIZED: Filter GB_KARDEX to last 5 years (reduces from 1M to ~185K records)
+gb_kardex = spark.sql("""
+    SELECT * FROM GB_KARDEX
+    WHERE UPPER(siteid) = 'GBE'
+    AND (
+        wocompleteddate >= date_sub(current_date(), 365 * 5)
+        OR wocompleteddate IS NULL
+    )
+""")
+print(f"GB_KARDEX records: {gb_kardex.count()}")
+
+asset = spark.sql("SELECT * FROM asset")
+print(f"asset records: {asset.count()}")
+
+pm = spark.sql("SELECT * FROM pm")
+print(f"pm records: {pm.count()}")
+
+pmsequence = spark.sql("SELECT * FROM PMSEQUENCE")
+print(f"PMSEQUENCE records: {pmsequence.count()}")
+
+jobplan = spark.sql("SELECT * FROM jobplan")
+print(f"jobplan records: {jobplan.count()}")
+
+pmmeter = spark.sql("SELECT * FROM pmmeter")
+print(f"pmmeter records: {pmmeter.count()}")
+
+
+# =============================================================================
+# STEP 2: Build GBCustomerService from joined tables
+# =============================================================================
+print("=" * 60)
+print("STEP 2: Building GBCustomerService with joins")
+print("=" * 60)
+
+sync_start_time = datetime.now()
+
+df_customer_service = (
+    workorder.alias("WO")
+    .join(
+        gb_kardex.alias("GK"),
+        (F.col("WO.wonum") == F.col("GK.wonum")) &
+        (F.col("WO.assetnum") == F.col("GK.assetnum")) &
+        (F.col("WO.siteid") == F.col("GK.siteid")),
+        "left"
+    )
+    .join(
+        asset.alias("A"),
+        (F.col("WO.assetnum") == F.col("A.assetnum")) &
+        (F.col("WO.siteid") == F.col("A.siteid")),
+        "left"
+    )
+    .join(
+        pm.alias("PM"),
+        (F.col("WO.pmnum") == F.col("PM.pmnum")) &
+        (F.col("WO.siteid") == F.col("PM.siteid")),
+        "left"
+    )
+    .join(
+        pmsequence.alias("PMS"),
+        (F.col("PM.pmnum") == F.col("PMS.pmnum")) &
+        (F.col("PM.siteid") == F.col("PMS.siteid")),
+        "left"
+    )
+    .join(
+        jobplan.alias("JP"),
+        (F.col("PM.jpnum") == F.col("JP.jpnum")) &
+        (F.col("PM.siteid") == F.col("JP.siteid")),
+        "left"
+    )
+    .join(
+        pmmeter.alias("PMM"),
+        (F.col("PM.pmnum") == F.col("PMM.pmnum")) &
+        (F.col("PM.siteid") == F.col("PMM.siteid")),
+        "left"
+    )
+    .select(
+        # =====================================================================
+        # COLUMNS MATCHING TARGET TABLE dbo.GBCustomerService (32 columns)
+        # =====================================================================
+        F.col("A.gb_assetregistrationno").alias("GB_ASSETREGISTRATIONNO"),
+        F.col("WO.wonum").alias("WONUM"),
+        F.col("WO.pmnextduedate").alias("PMNEXTDUEDATE"),
+        F.col("PMS.gb_servcode").alias("GB_SERVCODE"),
+        F.col("JP.description").alias("DESCRIPTION"),
+        F.col("A.gb_warrantyenddate").alias("GB_WARRANTYENDDATE"),
+        F.col("A.gbextdwarenddate").alias("GBEXTDWARENDDATE"),
+        F.col("PM.gb_servicepkgcount").alias("GB_SERVICEPKGCOUNT"),
+        F.col("PM.pmcounter").alias("PMCOUNTER"),
+        F.col("WO.gb_location").alias("GB_LOCATION"),
+        F.col("WO.targstartdate").alias("WOTARSTARTDATE"),
+        F.col("PMM.lastpmwogenread").alias("LASTPMWOGENREAD"),
+        F.col("WO.worktype").alias("WORKTYPE"),
+        F.col("PM.frequency").alias("FREQUENCY"),
+        F.col("PM.frequnit").alias("FREQUNIT"),
+        F.col("WO.siteid").alias("SITEID"),
+        F.col("WO.assetnum").alias("ASSETNUM"),
+        F.col("GK.wocompleteddate").alias("WOCOMPLETEDDATE"),
+        F.col("WO.description").alias("WO_DESCRIPTION"),
+        F.col("GK.natureofcomplaint").alias("NATUREOFCOMPLAINT"),
+        F.col("WO.status").alias("STATUS"),
+        F.col("WO.gb_odometerreading").alias("WOMILEAGE"),
+        F.col("GK.mileage").alias("LASTWOMILEAGE"),
+        F.col("A.gb_customeragreement").alias("GB_CUSTOMERAGREEMENT"),
+        F.col("WO.gb_salesmancode").alias("GB_SALESMANCODE"),
+        # ENDDATE - placeholder (update with correct source if needed)
+        F.lit(None).cast("date").alias("ENDDATE"),
+        F.col("A.installdate").alias("INSTALLDATE"),
+        F.col("PM.laststartdate").alias("LASTSERVICEDATE"),
+        F.col("PM.frequency").alias("UNIT_FREQUENCY"),
+        F.col("PMM.frequency").alias("METER_FREQUENCY"),
+        F.col("PM.laststartdate").alias("LASTSTARTDATE"),
+        F.col("WO.changedate").alias("CHANGEDATE")
+    )
+)
+
+# =============================================================================
+# DEDUPLICATE: Remove duplicate rows per primary key (WONUM, SITEID, ASSETNUM)
+# This is necessary because joins with PMSEQUENCE/PMMETER can create duplicates
+# =============================================================================
+print("Deduplicating records by primary key (WONUM, SITEID, ASSETNUM)...")
+
+dedup_window = Window.partitionBy("WONUM", "SITEID", "ASSETNUM").orderBy(
+    F.col("CHANGEDATE").desc_nulls_last(),
+    F.col("WOCOMPLETEDDATE").desc_nulls_last()
+)
+
+df_customer_service = (
+    df_customer_service
+    .withColumn("_row_num", F.row_number().over(dedup_window))
+    .filter(F.col("_row_num") == 1)
+    .drop("_row_num")
+)
+
+# Cache for reuse
+df_customer_service.cache()
+customer_service_count = df_customer_service.count()
+print(f"GBCustomerService joined records: {customer_service_count}")
+
+
+# =============================================================================
+# STEP 3: Push GBCustomerService to Azure SQL
+# =============================================================================
+print("=" * 60)
+print("STEP 3: Pushing GBCustomerService to Azure SQL")
+print("=" * 60)
+
+target_table = "dbo.GBCustomerService"
+staging_table = "dbo.staging_GBCustomerService"
+primary_key = ["WONUM", "SITEID", "ASSETNUM"]
+
+try:
+    if is_full_refresh:
+        # =================================================================
+        # FULL REFRESH: TRUNCATE + INSERT (much faster than MERGE for full load)
+        # =================================================================
+        print("Performing TRUNCATE + INSERT (Full Refresh Mode)")
+        
+        if target_exists:
+            print("Truncating existing table...")
+            execute_sql(f"TRUNCATE TABLE {target_table}")
+        
+        print("Inserting all records...")
+        (
+            df_customer_service.write.format("jdbc")
+            .option("url", jdbc_url)
+            .option("dbtable", target_table)
+            .options(**jdbc_props)
+            .option("batchsize", "10000")  # Larger batch for full load
+            .mode("append" if target_exists else "overwrite")
+            .save()
+        )
+        print("Full refresh completed!")
+        
+    elif customer_service_count > 0:
+        # =================================================================
+        # INCREMENTAL: MERGE only changed records
+        # =================================================================
+        print(f"Performing INCREMENTAL MERGE ({customer_service_count} changed records)")
+        
+        # Write only changed records to staging
+        print("Writing changed records to staging table...")
+        (
+            df_customer_service.write.format("jdbc")
+            .option("url", jdbc_url)
+            .option("dbtable", staging_table)
+            .options(**jdbc_props)
+            .option("batchsize", "5000")
+            .mode("overwrite")
+            .save()
+        )
+        
+        # Note: Staging index skipped - Spark writes strings as NVARCHAR(MAX) which can't be indexed
+        # The target table already has indexes which will be used for the MERGE
+        
+        # Get columns for MERGE
+        columns = df_customer_service.columns
+        on_condition = ' AND '.join([f"target.[{col}] = source.[{col}]" for col in primary_key])
+        update_set = ', '.join([f"target.[{col}] = source.[{col}]" for col in columns if col not in primary_key])
+        insert_columns = ', '.join([f"[{col}]" for col in columns])
+        insert_values = ', '.join([f"source.[{col}]" for col in columns])
+        
+        # MERGE - UPSERT only (no DELETE for incremental)
+        merge_sql = f"""
+        MERGE INTO {target_table} AS target
+        USING (SELECT * FROM {staging_table}) AS source
+        ON {on_condition}
+        WHEN MATCHED THEN
+            UPDATE SET {update_set}
+        WHEN NOT MATCHED BY TARGET THEN
+            INSERT ({insert_columns})
+            VALUES ({insert_values});
+        """
+        
+        print("Executing MERGE...")
+        execute_sql(merge_sql)
+        print("MERGE completed!")
+    else:
+        print("No changed records to sync")
+    
+    # Log successful sync
+    sync_end_time = datetime.now()
+    log_sync("GBCustomerService", "SUCCESS", customer_service_count, sync_start_time, sync_end_time)
+    
+except Exception as e:
+    sync_end_time = datetime.now()
+    log_sync("GBCustomerService", "FAILED", 0, sync_start_time, sync_end_time, str(e))
+    raise
+
+
+# =============================================================================
+# STEP 4: Build GBVehicleNextService
+# =============================================================================
+print("=" * 60)
+print("STEP 4: Building GBVehicleNextService")
+print("=" * 60)
+
+vehicle_sync_start = datetime.now()
+
+# =============================================================================
+# Load only necessary columns from Azure SQL (much faster than full table)
+# =============================================================================
+
+print("Loading GBCustomerService columns needed for aggregation...")
+
+# Only select columns we actually need
+columns_needed = """
+    GB_ASSETREGISTRATIONNO, WONUM, STATUS, WORKTYPE, WOCOMPLETEDDATE,
+    WOTARSTARTDATE, LASTWOMILEAGE, CHANGEDATE, GB_WARRANTYENDDATE,
+    GBEXTDWARENDDATE, GB_SERVICEPKGCOUNT, PMCOUNTER, DESCRIPTION,
+    GB_LOCATION, INSTALLDATE, METER_FREQUENCY, FREQUENCY, PMNEXTDUEDATE,
+    NATUREOFCOMPLAINT, WO_DESCRIPTION
+"""
+
+df_full_customer_service = (
+    spark.read.format("jdbc")
+    .option("url", jdbc_url)
+    .option("query", f"SELECT {columns_needed} FROM dbo.GBCustomerService")
+    .options(**jdbc_props)
+    .load()
+)
+
+# Cache for multiple uses
+df_full_customer_service.cache()
+full_count = df_full_customer_service.count()
+print(f"Loaded {full_count} records (selected columns only)")
+
+# =============================================================================
+# Helper function to extract mileage from WO_DESCRIPTION when LASTWOMILEAGE is NULL
+# Pattern: "M: 121199" or "M:121199KM" or "M: 121,199"
+# =============================================================================
+def extract_mileage_from_description(wo_description_col, lastwomileage_col):
+    """Extract mileage from WO_DESCRIPTION if LASTWOMILEAGE is NULL"""
+    # Regex to extract number after "M:" or "M :" (with optional spaces and KM suffix)
+    extracted = F.regexp_extract(wo_description_col, r'M\s*:\s*([0-9,]+)', 1)
+    # Remove commas and convert to number
+    cleaned = F.regexp_replace(extracted, ',', '')
+    return F.when(
+        (lastwomileage_col.isNull()) | (lastwomileage_col == 0),
+        F.when(cleaned != '', cleaned.cast('decimal(18,0)'))
+    ).otherwise(lastwomileage_col.cast('decimal(18,0)'))
+
+# Window for last completed - use COALESCE(WOCOMPLETEDDATE, CHANGEDATE) for ordering
+# This handles cases where WOCOMPLETEDDATE is NULL for CLOSED records
+window_spec = Window.partitionBy("GB_ASSETREGISTRATIONNO").orderBy(
+    F.coalesce(F.col("WOCOMPLETEDDATE"), F.col("CHANGEDATE")).desc_nulls_last()
+)
+
+# Get LAST completed SERVICE work order per vehicle (for LastServiceDate, LastMileage)
+# Filter by WORKTYPE = 'SERVICE' to exclude REPAIR work orders
+# VALIDATED: In Maximo, WORKTYPE='SERVICE' is used for PMS (Preventive Maintenance Service)
+# FIX: Include CLOSED records even if WOCOMPLETEDDATE is NULL (use CHANGEDATE as fallback)
+df_last_completed = (
+    df_full_customer_service
+    .filter(
+        (F.col("GB_ASSETREGISTRATIONNO").isNotNull()) &
+        (F.col("GB_ASSETREGISTRATIONNO") != "") &
+        (F.trim(F.upper(F.col("STATUS"))) == "CLOSED") &
+        (F.trim(F.upper(F.col("WORKTYPE"))) == "SERVICE")
+        # REMOVED: (F.col("WOCOMPLETEDDATE").isNotNull()) - this was excluding valid CLOSED records
+    )
+    .withColumn("RowNum", F.row_number().over(window_spec))
+    .filter(F.col("RowNum") == 1)
+    .withColumn(
+        "ExtractedMileage",
+        extract_mileage_from_description(F.col("WO_DESCRIPTION"), F.col("LASTWOMILEAGE"))
+    )
+    .select(
+        F.col("GB_ASSETREGISTRATIONNO").alias("Vehicle"),
+        # Use WOCOMPLETEDDATE if available, otherwise CHANGEDATE
+        F.coalesce(F.col("WOCOMPLETEDDATE"), F.col("CHANGEDATE")).cast("date").alias("LastServiceDate"),
+        # Use extracted mileage if LASTWOMILEAGE is NULL
+        F.col("ExtractedMileage").alias("LastMileage")
+    )
+)
+
+# Get CURRENT MILEAGE from most recent work order with mileage
+# FIX: Also extract mileage from WO_DESCRIPTION if LASTWOMILEAGE is NULL
+current_mileage_window = Window.partitionBy("GB_ASSETREGISTRATIONNO").orderBy(
+    F.col("CHANGEDATE").desc_nulls_last(),
+    F.col("WOCOMPLETEDDATE").desc_nulls_last()
+)
+
+df_current_mileage = (
+    df_full_customer_service
+    .withColumn(
+        "EffectiveMileage",
+        extract_mileage_from_description(F.col("WO_DESCRIPTION"), F.col("LASTWOMILEAGE"))
+    )
+    .filter(
+        (F.col("GB_ASSETREGISTRATIONNO").isNotNull()) &
+        (F.col("GB_ASSETREGISTRATIONNO") != "") &
+        (F.col("EffectiveMileage").isNotNull()) &
+        (F.col("EffectiveMileage") > 0)
+    )
+    .withColumn("RowNum", F.row_number().over(current_mileage_window))
+    .filter(F.col("RowNum") == 1)
+    .select(
+        F.col("GB_ASSETREGISTRATIONNO").alias("Vehicle"),
+        F.col("EffectiveMileage").alias("CurrentMileage")
+    )
+)
+
+# Get NEXT scheduled service date per vehicle (use latest PMNEXTDUEDATE)
+# Also get the WONUM and CHANGEDATE from this record for LastServiceDate
+next_service_window = Window.partitionBy("GB_ASSETREGISTRATIONNO").orderBy(
+    F.col("PMNEXTDUEDATE").desc_nulls_last()
+)
+
+df_next_service = (
+    df_full_customer_service
+    .filter(
+        (F.col("GB_ASSETREGISTRATIONNO").isNotNull()) &
+        (F.col("GB_ASSETREGISTRATIONNO") != "") &
+        (F.col("PMNEXTDUEDATE").isNotNull())
+    )
+    .withColumn("RowNum", F.row_number().over(next_service_window))
+    .filter(F.col("RowNum") == 1)
+    .select(
+        F.col("GB_ASSETREGISTRATIONNO").alias("Vehicle"),
+        F.col("PMNEXTDUEDATE").alias("NextServiceDate"),
+        F.col("WONUM").alias("LatestPMWonum"),
+        F.col("CHANGEDATE").cast("date").alias("LatestPMChangeDate")
+    )
+)
+
+# =============================================================================
+# Get NEXT SERVICE DESCRIPTION from INITIATED work orders
+# The INITIATED work order's WO_DESCRIPTION has the correct next service type
+# (e.g., "PMS SVC - 130,000KM (EURO 6)" instead of PM's description "PMS SVC - 140,000KM")
+# =============================================================================
+initiated_service_window = Window.partitionBy("GB_ASSETREGISTRATIONNO").orderBy(
+    F.col("CHANGEDATE").desc_nulls_last()
+)
+
+df_initiated_service = (
+    df_full_customer_service
+    .filter(
+        (F.col("GB_ASSETREGISTRATIONNO").isNotNull()) &
+        (F.col("GB_ASSETREGISTRATIONNO") != "") &
+        (F.trim(F.upper(F.col("STATUS"))) == "INITIATED") &
+        (F.trim(F.upper(F.col("WORKTYPE"))) == "SERVICE")
+    )
+    .withColumn("RowNum", F.row_number().over(initiated_service_window))
+    .filter(F.col("RowNum") == 1)
+    .select(
+        F.col("GB_ASSETREGISTRATIONNO").alias("Vehicle"),
+        # WO_DESCRIPTION has the actual next service description (e.g., "PMS SVC - 130,000KM")
+        F.col("WO_DESCRIPTION").alias("NextServiceDescription")
+    )
+)
+
+# Get latest completed SERVICE record per vehicle (for package info)
+# VALIDATED: WORKTYPE='SERVICE' is used for PMS service in Maximo (not 'PM')
+# FIX: Use COALESCE(WOCOMPLETEDDATE, CHANGEDATE) for ordering to handle NULL WOCOMPLETEDDATE
+service_window = Window.partitionBy("GB_ASSETREGISTRATIONNO").orderBy(
+    F.coalesce(F.col("WOCOMPLETEDDATE"), F.col("CHANGEDATE")).desc_nulls_last()
+)
+
+df_service_info = (
+    df_full_customer_service
+    .filter(
+        (F.col("GB_ASSETREGISTRATIONNO").isNotNull()) &
+        (F.col("GB_ASSETREGISTRATIONNO") != "") &
+        (F.trim(F.upper(F.col("STATUS"))) == "CLOSED") &
+        (F.trim(F.upper(F.col("WORKTYPE"))) == "SERVICE")
+        # REMOVED: (F.col("WOCOMPLETEDDATE").isNotNull()) - this was excluding valid CLOSED records
+    )
+    .withColumn("RowNum", F.row_number().over(service_window))
+    .filter(F.col("RowNum") == 1)
+    .select(
+        F.col("GB_ASSETREGISTRATIONNO").alias("Vehicle"),
+        F.col("GB_WARRANTYENDDATE").alias("WarrantyDate"),
+        F.col("GBEXTDWARENDDATE").alias("WarrantyExtendDate"),
+        F.col("GB_SERVICEPKGCOUNT").alias("ServicePackageCount"),
+        F.col("PMCOUNTER"),
+        F.col("DESCRIPTION").alias("Description"),
+        F.col("GB_LOCATION"),
+        F.col("INSTALLDATE").alias("RegistrationDate"),
+        F.col("WONUM").alias("WorkOrderNum"),
+        F.col("METER_FREQUENCY"),
+        F.col("FREQUENCY")
+    )
+)
+
+# =============================================================================
+# Get REPAIR work orders per vehicle (for LastRepairDate, LastRepairDescription, RecentRepairs)
+# VALIDATED work types from MAXDB76:
+#   SERVICE (452K) - Regular PMS service
+#   REPAIR (535K) - Repairs, battery replacement, recalls
+#   BREAKDOWN (64K), RECALL(C) (1.2K), ACCIDENT, TOW, etc.
+# FIX: Use COALESCE(WOCOMPLETEDDATE, CHANGEDATE) for ordering to handle NULL WOCOMPLETEDDATE
+# =============================================================================
+repair_window = Window.partitionBy("GB_ASSETREGISTRATIONNO").orderBy(
+    F.coalesce(F.col("WOCOMPLETEDDATE"), F.col("CHANGEDATE")).desc_nulls_last()
+)
+
+# Define repair work types (excludes SERVICE which is regular PMS)
+# VALIDATED: In Maximo, recalls/battery work use WORKTYPE='REPAIR', not CD/RC
+repair_work_types = ["REPAIR", "BREAKDOWN", "RECALL(C)", "RECALLPROM", "ACCIDENT", "WARRANTY"]
+
+# Get last repair info
+df_last_repair = (
+    df_full_customer_service
+    .filter(
+        (F.col("GB_ASSETREGISTRATIONNO").isNotNull()) &
+        (F.col("GB_ASSETREGISTRATIONNO") != "") &
+        (F.trim(F.upper(F.col("STATUS"))) == "CLOSED") &
+        (F.trim(F.upper(F.col("WORKTYPE"))).isin(repair_work_types))
+        # REMOVED: (F.col("WOCOMPLETEDDATE").isNotNull()) - use CHANGEDATE as fallback
+    )
+    .withColumn("RowNum", F.row_number().over(repair_window))
+    .filter(F.col("RowNum") == 1)
+    .select(
+        F.col("GB_ASSETREGISTRATIONNO").alias("Vehicle"),
+        F.coalesce(F.col("WOCOMPLETEDDATE"), F.col("CHANGEDATE")).cast("date").alias("LastRepairDate"),
+        F.substring(F.col("NATUREOFCOMPLAINT"), 1, 500).alias("LastRepairDescription")
+    )
+)
+
+# Get recent repairs (last 5 repairs concatenated)
+df_recent_repairs = (
+    df_full_customer_service
+    .filter(
+        (F.col("GB_ASSETREGISTRATIONNO").isNotNull()) &
+        (F.col("GB_ASSETREGISTRATIONNO") != "") &
+        (F.trim(F.upper(F.col("STATUS"))) == "CLOSED") &
+        (F.trim(F.upper(F.col("WORKTYPE"))).isin(repair_work_types))
+        # REMOVED: (F.col("WOCOMPLETEDDATE").isNotNull()) - use CHANGEDATE as fallback
+    )
+    .withColumn("RowNum", F.row_number().over(repair_window))
+    .filter(F.col("RowNum") <= 5)
+    .withColumn(
+        "EffectiveDate",
+        F.coalesce(F.col("WOCOMPLETEDDATE"), F.col("CHANGEDATE"))
+    )
+    .withColumn(
+        "RepairEntry",
+        F.concat(
+            F.date_format(F.col("EffectiveDate"), "dd.MM.yyyy"),
+            F.lit(": "),
+            F.substring(F.col("NATUREOFCOMPLAINT"), 1, 100)
+        )
+    )
+    .groupBy("GB_ASSETREGISTRATIONNO")
+    .agg(
+        F.concat_ws(" | ", F.collect_list("RepairEntry")).alias("RecentRepairs")
+    )
+    .select(
+        F.col("GB_ASSETREGISTRATIONNO").alias("Vehicle"),
+        F.col("RecentRepairs")
+    )
+)
+
+# Get battery replacement info (check if battery was ever replaced)
+# FIX: Use COALESCE for ordering and also check WO_DESCRIPTION for battery mentions
+battery_window = Window.partitionBy("GB_ASSETREGISTRATIONNO").orderBy(
+    F.coalesce(F.col("WOCOMPLETEDDATE"), F.col("CHANGEDATE")).desc_nulls_last()
+)
+
+df_battery_info = (
+    df_full_customer_service
+    .filter(
+        (F.col("GB_ASSETREGISTRATIONNO").isNotNull()) &
+        (F.col("GB_ASSETREGISTRATIONNO") != "") &
+        (F.trim(F.upper(F.col("STATUS"))) == "CLOSED") &
+        # Check both NATUREOFCOMPLAINT and WO_DESCRIPTION for battery mentions
+        (
+            F.upper(F.col("NATUREOFCOMPLAINT")).contains("BATTERY") |
+            F.upper(F.col("NATUREOFCOMPLAINT")).contains("BATT") |
+            F.upper(F.col("WO_DESCRIPTION")).contains("BATTERY") |
+            F.upper(F.col("WO_DESCRIPTION")).contains("BATT")
+        )
+    )
+    .withColumn("RowNum", F.row_number().over(battery_window))
+    .filter(F.col("RowNum") == 1)
+    .select(
+        F.col("GB_ASSETREGISTRATIONNO").alias("Vehicle"),
+        F.lit("Yes").alias("BatteryReplaced"),
+        F.coalesce(F.col("WOCOMPLETEDDATE"), F.col("CHANGEDATE")).cast("date").alias("BatteryReplacementDate")
+    )
+)
+
+# Join all together (including repair data, battery info, and initiated service description)
+df_vehicle_service = (
+    df_service_info.alias("svc")
+    .join(df_last_completed.alias("last"), "Vehicle", "left")
+    .join(df_next_service.alias("next"), "Vehicle", "left")
+    .join(df_initiated_service.alias("init"), "Vehicle", "left")
+    .join(df_current_mileage.alias("curr"), "Vehicle", "left")
+    .join(df_last_repair.alias("repair"), "Vehicle", "left")
+    .join(df_recent_repairs.alias("repairs"), "Vehicle", "left")
+    .join(df_battery_info.alias("batt"), "Vehicle", "left")
+    .select(
+        F.col("svc.Vehicle"),
+        F.col("next.NextServiceDate"),
+        F.col("svc.WarrantyDate"),
+        F.col("svc.WarrantyExtendDate"),
+        F.col("svc.ServicePackageCount"),
+        (F.col("svc.PMCOUNTER") - 1).alias("ServiceDoneCount"),
+        # LastServiceDate from the most recent CLOSED work order's WOCOMPLETEDDATE
+        F.col("last.LastServiceDate"),
+        F.col("last.LastMileage"),
+        # NextServiceMileage = Round UP to next service interval (e.g., 121199 with 10000 interval = 130000)
+        F.when(
+            (F.col("last.LastMileage").isNotNull()) & (F.col("svc.METER_FREQUENCY").isNotNull()) & (F.col("svc.METER_FREQUENCY") > 0),
+            F.ceil(F.col("last.LastMileage") / F.col("svc.METER_FREQUENCY")) * F.col("svc.METER_FREQUENCY")
+        ).cast("decimal(18,0)").alias("NextServiceMileage"),
+        (F.col("svc.ServicePackageCount") - F.col("svc.PMCOUNTER") + 1).alias("ServicePackageBalance"),
+        # Description: Use INITIATED work order's WO_DESCRIPTION (correct next service type)
+        # Fall back to PM's Description if no INITIATED work order exists
+        F.coalesce(F.col("init.NextServiceDescription"), F.col("svc.Description")).alias("Description"),
+        F.when(F.col("svc.GB_LOCATION") == 7, "Tuas")
+         .when(F.col("svc.GB_LOCATION") == 9, "Changi")
+         .otherwise(None).alias("Location"),
+        F.col("curr.CurrentMileage"),
+        F.col("svc.RegistrationDate"),
+        F.col("svc.WorkOrderNum"),
+        F.col("svc.FREQUENCY").cast("decimal(10,2)").alias("MonthlyFrequency"),
+        F.col("svc.METER_FREQUENCY").cast("decimal(10,2)").alias("MeterFrequency"),
+        # ServiceInterval as human-readable string (e.g., "10000km / 3 months")
+        F.when(
+            (F.col("svc.METER_FREQUENCY").isNotNull()) & (F.col("svc.FREQUENCY").isNotNull()),
+            F.concat(
+                F.col("svc.METER_FREQUENCY").cast("int"),
+                F.lit("km / "),
+                F.col("svc.FREQUENCY").cast("int"),
+                F.lit(" months")
+            )
+        ).alias("ServiceInterval"),
+        # Repair fields
+        F.col("repair.LastRepairDate"),
+        F.col("repair.LastRepairDescription"),
+        F.col("repairs.RecentRepairs"),
+        # Battery replacement info
+        F.coalesce(F.col("batt.BatteryReplaced"), F.lit("No")).alias("BatteryReplaced"),
+        F.col("batt.BatteryReplacementDate")
+    )
+)
+
+vehicle_service_count = df_vehicle_service.count()
+print(f"GBVehicleNextService records: {vehicle_service_count}")
+
+# Uncache after use
+df_full_customer_service.unpersist()
+
+
+# =============================================================================
+# STEP 5: Push GBVehicleNextService to Azure SQL
+# =============================================================================
+print("=" * 60)
+print("STEP 5: Pushing GBVehicleNextService to Azure SQL")
+print("=" * 60)
+
+target_table_vehicle = "dbo.GBVehicleNextService"
+vehicle_target_exists = table_exists("GBVehicleNextService")
+
+try:
+    # =================================================================
+    # ALWAYS do TRUNCATE + INSERT for GBVehicleNextService
+    # Since it's an aggregated view rebuilt from full GBCustomerService data
+    # =================================================================
+    print("Performing TRUNCATE + INSERT for GBVehicleNextService (full rebuild)")
+    
+    if vehicle_target_exists:
+        print("Truncating existing table...")
+        execute_sql(f"TRUNCATE TABLE {target_table_vehicle}")
+    
+    print(f"Inserting {vehicle_service_count} records...")
+    (
+        df_vehicle_service.write.format("jdbc")
+        .option("url", jdbc_url)
+        .option("dbtable", target_table_vehicle)
+        .options(**jdbc_props)
+        .option("batchsize", "10000")
+        .mode("append" if vehicle_target_exists else "overwrite")
+        .save()
+    )
+    print("GBVehicleNextService refresh completed!")
+    
+    # Log successful sync
+    vehicle_sync_end = datetime.now()
+    log_sync("GBVehicleNextService", "SUCCESS", vehicle_service_count, vehicle_sync_start, vehicle_sync_end)
+    
+except Exception as e:
+    vehicle_sync_end = datetime.now()
+    log_sync("GBVehicleNextService", "FAILED", 0, vehicle_sync_start, vehicle_sync_end, str(e))
+    raise
+
+
+# =============================================================================
+# STEP 6: Cleanup
+# =============================================================================
+print("=" * 60)
+print("STEP 6: Cleanup staging tables")
+print("=" * 60)
+
+cleanup_sql = """
+IF OBJECT_ID('dbo.staging_GBCustomerService', 'U') IS NOT NULL 
+    DROP TABLE dbo.staging_GBCustomerService;
+"""
+
+try:
+    execute_sql(cleanup_sql)
+    print("Staging tables dropped")
+except Exception as e:
+    print(f"Cleanup warning: {str(e)}")
+
+# Uncache
+df_customer_service.unpersist()
+
+
+# =============================================================================
+# SUMMARY
+# =============================================================================
+print("=" * 60)
+print("PROCESSING COMPLETE")
+print("=" * 60)
+print(f"Mode: {'FULL REFRESH (TRUNCATE + INSERT)' if is_full_refresh else 'INCREMENTAL (MERGE)'}")
+print(f"GBCustomerService records processed: {customer_service_count}")
+print(f"GBVehicleNextService records processed: {vehicle_service_count}")
+print(f"Sync logged to SyncLog table")
+print("=" * 60)
+
+# =============================================================================
+# STEP 7: Cleanup and Release Resources
+# =============================================================================
+print("Releasing Spark resources...")
+
+# Clear all cached DataFrames
+spark.catalog.clearCache()
+
+# Stop Spark session to release pool resources
+spark.stop()
+
+print("Spark session stopped. Notebook complete.")
