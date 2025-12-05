@@ -15,6 +15,16 @@ export interface VehicleInfo {
     location: string;
     lastRepairJob: string | null;
     interval: string;
+    // New fields for enhanced service info
+    nextServiceMileage: number | null;
+    serviceInterval: string | null;
+    // Repair tracking fields
+    lastRepairDate: Date | null;
+    lastRepairDescription: string | null;
+    recentRepairs: string | null;
+    // Battery replacement fields
+    batteryReplaced: string;
+    batteryReplacementDate: Date | null;
 }
 
 export class VehicleService {
@@ -23,18 +33,25 @@ export class VehicleService {
         const query = `
       SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
       SELECT TOP 1
-v.Vehicle as regNo,
-    v.NextServiceDate as nextServiceDate,
-    v.Description as serviceType,
-    v.WarrantyDate as warrantyEndDate,
-    v.ServicePackageCount as servicePackageTotal,
-    v.ServiceDoneCount as servicePackageUsed,
-    v.ServicePackageBalance as servicePackageRemaining,
-    v.LastServiceDate as lastServiceDate,
-    v.LastMileage as lastMileage,
-    v.CurrentMileage as currentMileage,
-    v.Location as location,
-    CONCAT(CAST(v.MonthlyFrequency AS INT), ' Months / ', FORMAT(v.MeterFrequency, 'N0'), ' KM') as interval
+        v.Vehicle as regNo,
+        v.NextServiceDate as nextServiceDate,
+        v.Description as serviceType,
+        COALESCE(v.WarrantyExtendDate, v.WarrantyDate) as warrantyEndDate,
+        v.ServicePackageCount as servicePackageTotal,
+        v.ServiceDoneCount as servicePackageUsed,
+        v.ServicePackageBalance as servicePackageRemaining,
+        v.LastServiceDate as lastServiceDate,
+        v.LastMileage as lastMileage,
+        v.CurrentMileage as currentMileage,
+        v.Location as location,
+        CONCAT(CAST(v.MonthlyFrequency AS INT), ' Months / ', FORMAT(v.MeterFrequency, 'N0'), ' KM') as interval,
+        v.NextServiceMileage as nextServiceMileage,
+        v.ServiceInterval as serviceInterval,
+        v.LastRepairDate as lastRepairDate,
+        v.LastRepairDescription as lastRepairDescription,
+        v.RecentRepairs as recentRepairs,
+        v.BatteryReplaced as batteryReplaced,
+        v.BatteryReplacementDate as batteryReplacementDate
       FROM GBVehicleNextService v WITH(NOLOCK)
       WHERE v.Vehicle = @regNo
     `;
@@ -47,10 +64,16 @@ v.Vehicle as regNo,
     }
 
     static async getPartHistory(vehicleReg: string, partName: string): Promise<string | null> {
-        // Fallback to GBVehicleNextService due to GBCustomerService performance issues
         try {
             const query = `
-                SELECT LastRepairJob, LastServiceDate, LastMileage
+                SELECT
+                    LastRepairDate,
+                    LastRepairDescription,
+                    RecentRepairs,
+                    BatteryReplaced,
+                    BatteryReplacementDate,
+                    LastServiceDate,
+                    LastMileage
                 FROM GBVehicleNextService WITH (NOLOCK)
                 WHERE Vehicle = @vehicleReg
             `;
@@ -62,12 +85,38 @@ v.Vehicle as regNo,
             if (!result || result.length === 0) return null;
 
             const record = result[0];
-            const lastJob = (record.LastRepairJob || '').toLowerCase();
             const lowerPart = partName.toLowerCase();
 
-            if (lastJob.includes(lowerPart)) {
-                const date = record.LastServiceDate ? new Date(record.LastServiceDate).toLocaleDateString() : 'Unknown Date';
-                return `Yes, '${partName}' was replaced/serviced during your last visit on ${date} at ${record.LastMileage}km.`;
+            // Special handling for battery queries
+            if (lowerPart.includes('battery') || lowerPart.includes('batt')) {
+                if (record.BatteryReplaced === 'Yes' && record.BatteryReplacementDate) {
+                    const date = new Date(record.BatteryReplacementDate).toLocaleDateString('en-GB', {
+                        day: '2-digit', month: '2-digit', year: 'numeric'
+                    });
+                    return `Yes, the battery was replaced on ${date}.`;
+                }
+                return `No battery replacement has been recorded for this vehicle.`;
+            }
+
+            // Check in recent repairs for other parts
+            const recentRepairs = (record.RecentRepairs || '').toLowerCase();
+            const lastRepairDesc = (record.LastRepairDescription || '').toLowerCase();
+
+            if (recentRepairs.includes(lowerPart) || lastRepairDesc.includes(lowerPart)) {
+                // Try to find the specific repair from recent repairs
+                const repairs = (record.RecentRepairs || '').split(' | ');
+                for (const repair of repairs) {
+                    if (repair.toLowerCase().includes(lowerPart)) {
+                        return `Yes, ${partName} work was done: ${repair}`;
+                    }
+                }
+
+                if (record.LastRepairDate) {
+                    const date = new Date(record.LastRepairDate).toLocaleDateString('en-GB', {
+                        day: '2-digit', month: '2-digit', year: 'numeric'
+                    });
+                    return `Yes, ${partName} was serviced/replaced on ${date}.`;
+                }
             }
 
             return null;

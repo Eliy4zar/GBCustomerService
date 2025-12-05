@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { VehicleService } from '../../services/vehicleService';
 import { AIService } from '../../services/aiService';
 import { DynamicQueryService } from '../../services/dynamicQueryService';
+import { CacheService } from '../../services/cacheService';
 
 type ResponseData = {
     message: string;
@@ -33,6 +34,13 @@ export default async function handler(
 
     if (!query) {
         return res.status(400).json({ message: 'Query is required' });
+    }
+
+    // CACHE: Check if we have a cached response for this query
+    const cachedResponse = CacheService.get(query, regNo || null);
+    if (cachedResponse) {
+        console.log('✓ Returning cached response');
+        return res.status(200).json(cachedResponse);
     }
 
     // Simple intent classification
@@ -126,15 +134,25 @@ export default async function handler(
         try {
             const vehicle = await VehicleService.getVehicleDetails(vehicleReg);
             if (vehicle) {
-                const formatDate = (date: Date | null | undefined) => date ? new Date(date).toLocaleDateString() : 'N/A';
+                const formatDate = (date: Date | null | undefined) => {
+                    if (!date) return 'N/A';
+                    return new Date(date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+                };
+                const batteryStatus = vehicle.batteryReplaced === 'Yes'
+                    ? `Yes (${formatDate(vehicle.batteryReplacementDate)})`
+                    : 'No';
                 const summary = `I found vehicle ${vehicle.regNo}. Here's a quick summary:
 
-• Next Service: ${vehicle.serviceType || 'N/A'} on ${formatDate(vehicle.nextServiceDate)}
+• Next Service Date: ${formatDate(vehicle.nextServiceDate)}
+• Next Service Due At: ${vehicle.nextServiceMileage?.toLocaleString() ?? 'N/A'} km
+• Current Mileage: ${vehicle.currentMileage?.toLocaleString() ?? 'N/A'} km
 • Service Package: ${vehicle.servicePackageRemaining ?? 'N/A'} of ${vehicle.servicePackageTotal ?? 'N/A'} remaining
 • Last Service: ${formatDate(vehicle.lastServiceDate)}
+• Last Repair: ${vehicle.lastRepairDate ? formatDate(vehicle.lastRepairDate) : 'None recorded'}
+• Battery Replaced: ${batteryStatus}
 • Workshop: ${vehicle.location || 'Not assigned'}
 
-What would you like to know? You can ask about warranty, mileage, service history, or contacts.`;
+What would you like to know? You can ask about warranty, mileage, repairs, battery, or contacts.`;
                 return res.status(200).json({
                     message: summary,
                     vehicleReg: vehicle.regNo,
@@ -193,7 +211,10 @@ What would you like to know? You can ask about warranty, mileage, service histor
         battery: ['battery', 'batt', 'accumulator'],
         timingBelt: ['timing belt', 'cam belt'],
         tyre: ['tyre', 'tire', 'tyres', 'tires', 'wheel'],
-        interval: ['interval', 'freq', 'frequency', 'how often']
+        interval: ['interval', 'freq', 'frequency', 'how often'],
+        // New repair-related intents
+        repairs: ['repair', 'repairs', 'repair history', 'recent repairs', 'what repairs', 'any repairs'],
+        nextMileage: ['next mileage', 'service mileage', 'what mileage', 'km for service']
     };
 
     // Smart intent checker - longer phrases get priority
@@ -223,54 +244,70 @@ What would you like to know? You can ask about warranty, mileage, service histor
             try {
                 console.log('Using AI mode for response generation');
 
-                // Step 1: Classify the query type
-                const classification = await DynamicQueryService.classifyQuery(query, !!vehicle);
-                console.log('Query classification:', classification);
+                // OPTIMIZATION: For simple vehicle queries with vehicle context, skip classification
+                // and go straight to AI response to avoid extra API calls
+                const simpleVehicleKeywords = ['service', 'warranty', 'mileage', 'package', 'last service', 'location', 'contact', 'booking'];
+                const isSimpleQuery = simpleVehicleKeywords.some(kw => lowerQuery.includes(kw)) && vehicle;
 
-                // Step 2: Handle based on classification
-                // Dynamic queries enabled - using only GBVehicleNextService (fast table)
-                const ENABLE_DYNAMIC_QUERIES = true;
+                // Only classify complex queries that might need database lookups
+                const complexIndicators = ['cost', 'price', 'amount', 'spent', 'paid', 'total', 'all services', 'list all', 'show all', 'compare', 'how much', 'work order', 'wo#'];
+                const needsClassification = complexIndicators.some(ind => lowerQuery.includes(ind));
 
-                if (ENABLE_DYNAMIC_QUERIES && classification.type === 'dynamic_db' && classification.confidence > 0.7) {
-                    // Try dynamic database querying, but fall back to standard AI if it fails
-                    console.log('Attempting dynamic DB query mode');
-                    try {
-                        const dynamicResponse = await DynamicQueryService.processDynamicQuery(query, vehicleReg);
-                        // If dynamic query returned an error message, fall back to standard AI
-                        if (!dynamicResponse.includes('encountered an issue') && !dynamicResponse.includes("couldn't")) {
-                            return res.status(200).json({
-                                message: dynamicResponse,
-                                vehicleReg: vehicle?.regNo,
-                                aiPowered: true,
-                                suggestions: ['Service history', 'More details', 'Contact support']
-                            });
+                let classification = { type: 'standard', confidence: 0.9 };
+
+                if (needsClassification && !isSimpleQuery) {
+                    // Step 1: Classify the query type (only for complex queries)
+                    classification = await DynamicQueryService.classifyQuery(query, !!vehicle);
+                    console.log('Query classification:', classification);
+
+                    // Step 2: Handle based on classification
+                    // Dynamic queries enabled - using only GBVehicleNextService (fast table)
+                    const ENABLE_DYNAMIC_QUERIES = true;
+
+                    if (ENABLE_DYNAMIC_QUERIES && classification.type === 'dynamic_db' && classification.confidence > 0.7) {
+                        // Try dynamic database querying, but fall back to standard AI if it fails
+                        console.log('Attempting dynamic DB query mode');
+                        try {
+                            const dynamicResponse = await DynamicQueryService.processDynamicQuery(query, vehicleReg);
+                            // If dynamic query returned an error message, fall back to standard AI
+                            if (!dynamicResponse.includes('encountered an issue') && !dynamicResponse.includes("couldn't")) {
+                                return res.status(200).json({
+                                    message: dynamicResponse,
+                                    vehicleReg: vehicle?.regNo,
+                                    aiPowered: true,
+                                    suggestions: ['Service history', 'More details', 'Contact support']
+                                });
+                            }
+                            console.log('Dynamic query returned error, falling back to standard AI');
+                        } catch (dynError) {
+                            console.log('Dynamic query failed, falling back to standard AI:', dynError);
                         }
-                        console.log('Dynamic query returned error, falling back to standard AI');
-                    } catch (dynError) {
-                        console.log('Dynamic query failed, falling back to standard AI:', dynError);
                     }
-                }
 
-                // Handle off-topic queries
-                if (classification.type === 'off_topic' && classification.confidence > 0.8) {
-                    // Politely redirect off-topic queries
-                    console.log('Off-topic query detected');
-                    return res.status(200).json({
-                        message: "I specialize in vehicle service enquiries. For that question, you might want to try a general assistant. Is there anything about your vehicle service I can help with?",
-                        vehicleReg: vehicle?.regNo,
-                        aiPowered: true,
-                        suggestions: ['Check my vehicle', 'Workshop locations', 'Contact numbers']
-                    });
+                    // Handle off-topic queries
+                    if (classification.type === 'off_topic' && classification.confidence > 0.8) {
+                        // Politely redirect off-topic queries
+                        console.log('Off-topic query detected');
+                        return res.status(200).json({
+                            message: "I specialize in vehicle service enquiries. For that question, you might want to try a general assistant. Is there anything about your vehicle service I can help with?",
+                            vehicleReg: vehicle?.regNo,
+                            aiPowered: true,
+                            suggestions: ['Check my vehicle', 'Workshop locations', 'Contact numbers']
+                        });
+                    }
                 }
 
                 // Standard/dynamic query - use AI response with vehicle data
                 const aiResponse = await AIService.generateResponse(query, vehicle, conversationHistory);
-                return res.status(200).json({
+                const responseData = {
                     message: aiResponse.message,
                     vehicleReg: vehicle?.regNo,
                     aiPowered: true,
                     suggestions: aiResponse.suggestions
-                });
+                };
+                // Cache the AI response
+                CacheService.set(query, vehicleReg, responseData, CacheService.getTTLForQuery(query));
+                return res.status(200).json(responseData);
             } catch (aiError: any) {
                 console.error('AI service failed, falling back to keyword matching:', aiError.message);
                 // Fall through to keyword-based matching
@@ -279,7 +316,12 @@ What would you like to know? You can ask about warranty, mileage, service histor
         // ============ END AI MODE ============
 
         // Helper to return response with vehicleReg for context
-        const respond = (msg: string) => res.status(200).json({ message: msg, vehicleReg: vehicle ? vehicle.regNo : undefined });
+        const respond = (msg: string) => {
+            const response = { message: msg, vehicleReg: vehicle ? vehicle.regNo : undefined };
+            // Cache the response before returning
+            CacheService.set(query, vehicleReg, response, CacheService.getTTLForQuery(query));
+            return res.status(200).json(response);
+        };
 
         // Helper to format date safely
         const formatDate = (date: Date | null | undefined) => date ? new Date(date).toLocaleDateString() : 'N/A';
@@ -288,26 +330,54 @@ What would you like to know? You can ask about warranty, mileage, service histor
         const workshopNames = ['tuas', 'changi', 'pandan', 'ang mo kio', 'amk', 'woodlands'];
         const mentionsWorkshop = workshopNames.some(w => lowerQuery.includes(w));
 
+        // Helper to get effective warranty (extended if later than original)
+        const getEffectiveWarranty = (vehicle: any) => {
+            const originalWarranty = vehicle.warrantyEndDate ? new Date(vehicle.warrantyEndDate) : null;
+            const extendedWarranty = vehicle.warrantyExtendDate ? new Date(vehicle.warrantyExtendDate) : null;
+
+            if (extendedWarranty && originalWarranty) {
+                return extendedWarranty > originalWarranty
+                    ? { date: extendedWarranty, isExtended: true }
+                    : { date: originalWarranty, isExtended: false };
+            }
+            if (extendedWarranty) return { date: extendedWarranty, isExtended: true };
+            if (originalWarranty) return { date: originalWarranty, isExtended: false };
+            return { date: null, isExtended: false };
+        };
+
         // 0. Full Summary / More Info (skip if asking about workshop)
         if (checkIntent(lowerQuery, intents.summary) && !mentionsWorkshop) {
             if (!vehicle) return respond("Please provide vehicle reg.");
 
-            const isWarrantyExpired = vehicle.warrantyEndDate && new Date(vehicle.warrantyEndDate) < new Date();
-            const warrantyStatus = vehicle.warrantyEndDate
-                ? (isWarrantyExpired ? `Expired on ${formatDate(vehicle.warrantyEndDate)}` : `Valid until ${formatDate(vehicle.warrantyEndDate)}`)
+            const warranty = getEffectiveWarranty(vehicle);
+            const isWarrantyExpired = warranty.date && warranty.date < new Date();
+            const warrantyType = warranty.isExtended ? 'Extended Warranty' : 'Warranty';
+            const warrantyStatus = warranty.date
+                ? (isWarrantyExpired ? `Expired on ${formatDate(warranty.date)}` : `${warrantyType} valid until ${formatDate(warranty.date)}`)
                 : 'N/A';
+            const batteryStatus = vehicle.batteryReplaced === 'Yes'
+                ? `Yes (${formatDate(vehicle.batteryReplacementDate)})`
+                : 'No';
 
             const summary = `Here's what I know about vehicle ${vehicle.regNo}:
 
+SERVICE INFO:
 • Next Service: ${vehicle.serviceType || 'N/A'} on ${formatDate(vehicle.nextServiceDate)}
-• Current Mileage: ${vehicle.currentMileage ?? 'N/A'} km
+• Next Service Mileage: ${vehicle.nextServiceMileage?.toLocaleString() ?? 'N/A'} km
+• Current Mileage: ${vehicle.currentMileage?.toLocaleString() ?? 'N/A'} km
+• Service Interval: ${vehicle.serviceInterval || vehicle.interval || 'Standard'}
+• Workshop: ${vehicle.location || 'Not assigned'}
+
+PACKAGE & WARRANTY:
 • Warranty: ${warrantyStatus}
 • Service Package: ${vehicle.servicePackageRemaining ?? 'N/A'} of ${vehicle.servicePackageTotal ?? 'N/A'} remaining
-• Last Service: ${formatDate(vehicle.lastServiceDate)} at ${vehicle.lastMileage ?? 'N/A'} km
-• Workshop: ${vehicle.location || 'Not assigned'}
-• Service Interval: ${vehicle.interval || 'Standard'}
 
-Need more details? Ask about warranty, mileage, service history, or contact info.`;
+REPAIR HISTORY:
+• Last Service: ${formatDate(vehicle.lastServiceDate)} at ${vehicle.lastMileage?.toLocaleString() ?? 'N/A'} km
+• Last Repair: ${vehicle.lastRepairDate ? formatDate(vehicle.lastRepairDate) + ' - ' + (vehicle.lastRepairDescription?.substring(0, 50) || 'N/A') : 'None recorded'}
+• Battery Replaced: ${batteryStatus}
+
+Need more details? Ask about warranty, repairs, battery, or contact info.`;
 
             return respond(summary);
         }
@@ -355,13 +425,15 @@ Need more details? Ask about warranty, mileage, service history, or contact info
         // 3 & 4. Warranty
         if (checkIntent(lowerQuery, intents.warranty)) {
             if (!vehicle) return respond("Please provide vehicle reg.");
-            if (!vehicle.warrantyEndDate) {
+            const warranty = getEffectiveWarranty(vehicle);
+            if (!warranty.date) {
                 return respond(`Warranty information is not available for your vehicle ${vehicle.regNo}. Please contact the General Hotline at 6864 0698.`);
             }
-            const isExpired = new Date(vehicle.warrantyEndDate) < new Date();
+            const isExpired = warranty.date < new Date();
+            const warrantyType = warranty.isExtended ? 'extended warranty' : 'warranty';
             return respond(isExpired
-                ? `Your vehicle's warranty expired on ${formatDate(vehicle.warrantyEndDate)}.`
-                : `Yes, your vehicle ${vehicle.regNo} is under warranty until ${formatDate(vehicle.warrantyEndDate)}.`);
+                ? `Your vehicle's ${warrantyType} expired on ${formatDate(warranty.date)}.`
+                : `Yes, your vehicle ${vehicle.regNo} is under ${warrantyType} until ${formatDate(warranty.date)}.`);
         }
 
         // 5 & 7. Service Package
@@ -408,9 +480,15 @@ Need more details? Ask about warranty, mileage, service history, or contact info
             return respond("For service contract enquiries, quotations, or pricing:\n• Sunny Tan: 9787 8831\n• Kingsly Tay: 8498 8966\n• Joshua Cheong: 9797 5787");
         }
 
-        // Service Package Quotation
+        // Service Package Quotation - with location-specific contacts
         if (checkIntent(lowerQuery, intents.quotation)) {
-            return respond("For service package quotation, please contact the General Hotline at 6864 0698.");
+            return respond(`To get a service package quotation, you can contact:
+
+• General Hotline: 6864 0698 (Call Centre)
+
+Location-Specific Contacts:
+• Tuas Branch: Kristy - 6864 0686
+• Changi Branch: Justin Yin Seng Wen - 6592 8870`);
         }
 
         // General Contact
@@ -489,7 +567,28 @@ Need more details? Ask about warranty, mileage, service history, or contact info
         // 15. Interval
         if (checkIntent(lowerQuery, intents.interval)) {
             if (!vehicle) return respond("Please provide vehicle reg.");
-            return respond(`The service interval for your vehicle is ${vehicle.interval || 'standard'}.`);
+            return respond(`The service interval for your vehicle is ${vehicle.serviceInterval || vehicle.interval || 'standard'}.`);
+        }
+
+        // 16. Repairs / Repair History
+        if (checkIntent(lowerQuery, intents.repairs)) {
+            if (!vehicle) return respond("Please provide vehicle reg.");
+            if (vehicle.recentRepairs) {
+                const repairs = vehicle.recentRepairs.split(' | ').map((r: string) => `• ${r}`).join('\n');
+                return respond(`Recent repairs for vehicle ${vehicle.regNo}:\n\n${repairs}`);
+            } else if (vehicle.lastRepairDate) {
+                return respond(`Last repair for vehicle ${vehicle.regNo}:\n• Date: ${formatDate(vehicle.lastRepairDate)}\n• Details: ${vehicle.lastRepairDescription || 'N/A'}`);
+            }
+            return respond(`No repair history found for vehicle ${vehicle.regNo}.`);
+        }
+
+        // 17. Next Service Mileage
+        if (checkIntent(lowerQuery, intents.nextMileage)) {
+            if (!vehicle) return respond("Please provide vehicle reg.");
+            if (vehicle.nextServiceMileage) {
+                return respond(`Your vehicle ${vehicle.regNo} is due for service at ${vehicle.nextServiceMileage.toLocaleString()} km.\nCurrent mileage: ${vehicle.currentMileage?.toLocaleString() ?? 'N/A'} km`);
+            }
+            return respond(`Next service mileage information is not available for vehicle ${vehicle.regNo}.`);
         }
 
         // Improved fallback with helpful options
