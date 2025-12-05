@@ -17,7 +17,7 @@ interface ConversationMessage {
 export default function Home() {
     const [messages, setMessages] = useState<Message[]>([
         {
-            text: "Hello! I'm your intelligent Vehicle Service Assistant. How can I help you today?\n\nYou can ask me about:\n• Vehicle service schedules & history\n• Warranty status\n• Service package balance\n• Workshop locations\n• Contact information\n\nJust provide your vehicle registration number (e.g., XE1234Y) to get started!",
+            text: "Hello! I'm your intelligent Vehicle Service Assistant. How can I help you today?\n\nYou can ask me about:\nVehicle service schedules & history\nWarranty status\nService package balance\nWorkshop locations\nContact information\n\nJust provide your vehicle registration number (e.g., XE1234Y) to get started!",
             sender: 'bot',
             suggestions: ['Check my vehicle', 'Workshop locations', 'Contact numbers']
         }
