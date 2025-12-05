@@ -1,0 +1,41 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pm2 status:*)",
+      "Bash(dir:*)",
+      "Bash(findstr:*)",
+      "Bash(pm2 list:*)",
+      "Bash(pm2 kill:*)",
+      "Bash(taskkill:*)",
+      "Bash(Remove-Item -Recurse -Force \"$env:USERPROFILE\\.pm2\" -ErrorAction SilentlyContinue)",
+      "Bash(Write-Host \"PM2 home directory cleaned\")",
+      "Bash(powershell -Command:*)",
+      "Bash(npm start)",
+      "Bash(netstat:*)",
+      "Bash(tasklist:*)",
+      "Bash(curl:*)",
+      "Bash(npm run build:*)",
+      "Bash(cat:*)",
+      "Bash(pm2 logs:*)",
+      "Bash(pm2 delete:*)",
+      "Bash(pm2 start:*)",
+      "Bash(pm2 save:*)",
+      "Bash(pm2 stop:*)",
+      "Bash(pm2 restart:*)",
+      "Bash(timeout:*)",
+      "mcp__MCP_DOCKER__list_directory",
+      "mcp__filesystem__list_allowed_directories",
+      "mcp__filesystem__directory_tree",
+      "mcp__MCP_DOCKER__list_allowed_directories",
+      "mcp__MCP_DOCKER__search_files",
+      "Bash(time curl:*)",
+      "Bash(ping:*)",
+      "Bash(for:*)",
+      "Bash(do echo \"Request $i:\")",
+      "Bash(done)",
+      "Bash(find:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

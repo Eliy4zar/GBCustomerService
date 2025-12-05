@@ -6,6 +6,7 @@ export interface VehicleInfo {
     nextServiceDate: Date;
     serviceType: string;
     warrantyEndDate: Date | null;
+    warrantyExtendDate: Date | null;
     servicePackageTotal: number;
     servicePackageUsed: number;
     servicePackageRemaining: number;
@@ -37,6 +38,7 @@ export class VehicleService {
         v.NextServiceDate as nextServiceDate,
         v.Description as serviceType,
         COALESCE(v.WarrantyExtendDate, v.WarrantyDate) as warrantyEndDate,
+        v.WarrantyExtendDate as warrantyExtendDate,
         v.ServicePackageCount as servicePackageTotal,
         v.ServiceDoneCount as servicePackageUsed,
         v.ServicePackageBalance as servicePackageRemaining,
