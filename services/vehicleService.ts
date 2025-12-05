@@ -31,21 +31,20 @@ export interface VehicleInfo {
 export class VehicleService {
 
     static async getVehicleDetails(regNo: string): Promise<VehicleInfo | null> {
-        // Main query from GBVehicleNextService with fallback to GBCustomerService for last service details
+        // Main query from GBVehicleNextService with fallback to GBCustomerService for mileage when NULL
         const query = `
       SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 
-      -- Get the last completed service from GBCustomerService
+      -- Get the last completed service mileage from GBCustomerService (fallback when LastMileage is NULL)
       ;WITH LastCompletedService AS (
         SELECT TOP 1
           GB_ASSETREGISTRATIONNO,
-          WOCOMPLETEDDATE as LastCompletedDate,
           CAST(LASTWOMILEAGE AS DECIMAL(18,0)) as LastCompletedMileage
         FROM GBCustomerService WITH(NOLOCK)
         WHERE GB_ASSETREGISTRATIONNO = @regNo
           AND WORKTYPE = 'SERVICE'
           AND STATUS = 'CLOSED'
-          AND WOCOMPLETEDDATE IS NOT NULL
+          AND LASTWOMILEAGE IS NOT NULL
         ORDER BY WOCOMPLETEDDATE DESC
       )
       SELECT TOP 1
@@ -57,9 +56,9 @@ export class VehicleService {
         v.ServicePackageCount as servicePackageTotal,
         v.ServiceDoneCount as servicePackageUsed,
         v.ServicePackageBalance as servicePackageRemaining,
-        -- Use LastCompletedDate from GBCustomerService if available, else fall back to v.LastServiceDate
-        COALESCE(lcs.LastCompletedDate, v.LastServiceDate) as lastServiceDate,
-        -- Use LastCompletedMileage from GBCustomerService if v.LastMileage is NULL
+        -- Use LastServiceDate from GBVehicleNextService (this is the authoritative source)
+        v.LastServiceDate as lastServiceDate,
+        -- Use LastMileage from GBVehicleNextService, fallback to GBCustomerService if NULL
         COALESCE(v.LastMileage, lcs.LastCompletedMileage, v.CurrentMileage) as lastMileage,
         v.CurrentMileage as currentMileage,
         v.Location as location,

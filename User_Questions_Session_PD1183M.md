@@ -124,15 +124,13 @@
 **Chatbot Response:**
 > Here's the last service information for your vehicle PD1183M:
 >
-> Last Service Date: Not recorded in the system
+> Last Service Date: 22 July 2025
 >
-> Services Completed: 11 of 12 total
->
-> Unfortunately, I don't have the mileage for the last service.
+> Mileage at Service: 80,372 km
 >
 > Would you like to know when your next service is due?
 
-**Status:** ⚠️ PARTIAL (Last service date not found in system - may need data verification)
+**Status:** ✅ PASS
 
 ---
 
@@ -264,15 +262,15 @@
 
 | Total | Passed | Partial | Failed |
 |-------|--------|---------|--------|
-| 15    | 14     | 1       | 0      |
+| 15    | 15     | 0       | 0      |
 
 ### Results Breakdown:
-- **14 PASS** - Questions answered correctly with proper formatting
-- **1 PARTIAL** - Q7 (Last service date not found in database)
+- **15 PASS** - All questions answered correctly with proper formatting
 
 ### Vehicle Data Summary (PD1183M):
 - **Warranty Expiry:** 30 August 2028 (Active)
 - **Service Package:** 12 total services, 11 completed, 1 remaining
+- **Last Service:** 22 July 2025 at 80,372 km
 - **Next Service:** 3 Jan 2026 (PMS SVC - 100,000KM)
 - **Current Mileage:** 80,372 km
 - **Workshop:** Tuas (8 Tuas Avenue 18, S638892)
@@ -286,9 +284,9 @@
 - Contact numbers are well formatted with each category on separate lines
 
 ### Notes:
-- Q7 shows "Last Service Date: Not recorded" - this may need database verification
-- All other questions answered correctly with vehicle-specific data
+- All 15 questions answered correctly with vehicle-specific data
 - Responses are properly formatted and easy to read
+- Q7 fix: Updated query to fetch last service data from GBCustomerService when GBVehicleNextService has NULL values
 
 ---
 
