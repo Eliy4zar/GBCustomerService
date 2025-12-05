@@ -122,13 +122,11 @@
 ### Q7: When was the last servicing done for PD1183M and what was the mileage?
 
 **Chatbot Response:**
-> Here's the last service information for your vehicle PD1183M:
+> The last service for your vehicle PD1183M was done on 31 October 2025.
 >
-> Last Service Date: 22 July 2025
+> At that time, the mileage was 80,372 km.
 >
-> Mileage at Service: 80,372 km
->
-> Would you like to know when your next service is due?
+> Would you like to know when your next service is due or any other details?
 
 **Status:** ✅ PASS
 
@@ -270,7 +268,7 @@
 ### Vehicle Data Summary (PD1183M):
 - **Warranty Expiry:** 30 August 2028 (Active)
 - **Service Package:** 12 total services, 11 completed, 1 remaining
-- **Last Service:** 22 July 2025 at 80,372 km
+- **Last Service:** 31 October 2025 at 80,372 km
 - **Next Service:** 3 Jan 2026 (PMS SVC - 100,000KM)
 - **Current Mileage:** 80,372 km
 - **Workshop:** Tuas (8 Tuas Avenue 18, S638892)
