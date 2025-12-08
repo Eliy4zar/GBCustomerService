@@ -198,25 +198,26 @@ else:
     # =========================================================================
     # INCREMENTAL: Check changedate on ALL relevant tables
     # A record needs to be synced if ANY of the joined tables changed
-    # OPTIMIZED: Also apply the same worktype/status filters as full refresh
+    # FIX: Now includes GB_KARDEX using wocompleteddate for change detection
+    # (GB_KARDEX records are inserted when work order is closed)
     # =========================================================================
 
     last_sync_str = last_sync_customer_service.strftime('%Y-%m-%d %H:%M:%S') if hasattr(last_sync_customer_service, 'strftime') else str(last_sync_customer_service)
 
-    # Get WONUMs where ANY related table has changed
-    # Note: Only workorder, asset, and pm have changedate column
-    # GB_KARDEX does not have changedate, so we skip it
-    # OPTIMIZED: Apply worktype/status filters to exclude unnecessary records
+    # Get WONUMs where ANY related table has changed (including GB_KARDEX)
+    # FIX: Added GB_KARDEX join - use wocompleteddate since records are inserted on WO close
     workorder = spark.sql(f"""
         SELECT DISTINCT wo.*
         FROM workorder wo
         LEFT JOIN asset a ON wo.assetnum = a.assetnum AND wo.siteid = a.siteid
         LEFT JOIN pm ON wo.pmnum = pm.pmnum AND wo.siteid = pm.siteid
+        LEFT JOIN GB_KARDEX gk ON wo.wonum = gk.wonum AND wo.assetnum = gk.assetnum AND wo.siteid = gk.siteid
         WHERE UPPER(wo.siteid) = 'GBE'
         AND (
             wo.changedate > '{last_sync_str}'           -- Workorder changed
             OR a.changedate > '{last_sync_str}'         -- Asset changed
             OR pm.changedate > '{last_sync_str}'        -- PM changed
+            OR gk.wocompleteddate > '{last_sync_str}'   -- GB_KARDEX record inserted (WO closed)
         )
         AND (
             -- Only include relevant work types and statuses
@@ -552,6 +553,22 @@ df_last_completed = (
     )
 )
 
+# =============================================================================
+# Count ACTUAL completed services per vehicle (for accurate ServiceDoneCount)
+# FIX: PMCOUNTER - 1 is unreliable for exhausted packages, count actual CLOSED records
+# =============================================================================
+df_service_count = (
+    df_full_customer_service
+    .filter(
+        (F.col("GB_ASSETREGISTRATIONNO").isNotNull()) &
+        (F.col("GB_ASSETREGISTRATIONNO") != "") &
+        (F.trim(F.upper(F.col("STATUS"))) == "CLOSED") &
+        (F.trim(F.upper(F.col("WORKTYPE"))) == "SERVICE")
+    )
+    .groupBy(F.col("GB_ASSETREGISTRATIONNO").alias("Vehicle"))
+    .agg(F.count("*").alias("ActualServicesDone"))
+)
+
 # Get CURRENT MILEAGE from most recent work order with mileage
 # FIX: Also extract mileage from WO_DESCRIPTION if LASTWOMILEAGE is NULL
 current_mileage_window = Window.partitionBy("GB_ASSETREGISTRATIONNO").orderBy(
@@ -769,13 +786,16 @@ df_vehicle_service = (
     .join(df_last_repair.alias("repair"), "Vehicle", "left")
     .join(df_recent_repairs.alias("repairs"), "Vehicle", "left")
     .join(df_battery_info.alias("batt"), "Vehicle", "left")
+    .join(df_service_count.alias("svccount"), "Vehicle", "left")
     .select(
         F.col("svc.Vehicle"),
         F.col("next.NextServiceDate"),
         F.col("svc.WarrantyDate"),
         F.col("svc.WarrantyExtendDate"),
         F.col("svc.ServicePackageCount"),
-        (F.col("svc.PMCOUNTER") - 1).alias("ServiceDoneCount"),
+        # ServiceDoneCount: Use actual count of CLOSED SERVICE work orders
+        # FIX: PMCOUNTER - 1 was unreliable for exhausted packages (PC9860U showed 11 instead of 12)
+        F.coalesce(F.col("svccount.ActualServicesDone"), F.lit(0)).alias("ServiceDoneCount"),
         # LastServiceDate from the most recent CLOSED work order's WOCOMPLETEDDATE
         F.col("last.LastServiceDate"),
         F.col("last.LastMileage"),
@@ -784,7 +804,11 @@ df_vehicle_service = (
             (F.col("last.LastMileage").isNotNull()) & (F.col("svc.METER_FREQUENCY").isNotNull()) & (F.col("svc.METER_FREQUENCY") > 0),
             F.ceil(F.col("last.LastMileage") / F.col("svc.METER_FREQUENCY")) * F.col("svc.METER_FREQUENCY")
         ).cast("decimal(18,0)").alias("NextServiceMileage"),
-        (F.col("svc.ServicePackageCount") - F.col("svc.PMCOUNTER") + 1).alias("ServicePackageBalance"),
+        # ServicePackageBalance: 0 if package exhausted, otherwise remaining count
+        F.greatest(
+            F.col("svc.ServicePackageCount") - F.col("svc.PMCOUNTER") + 1,
+            F.lit(0)
+        ).alias("ServicePackageBalance"),
         # Description: Use INITIATED work order's WO_DESCRIPTION (correct next service type)
         # Fall back to PM's Description if no INITIATED work order exists
         F.coalesce(F.col("init.NextServiceDescription"), F.col("svc.Description")).alias("Description"),

@@ -36,7 +36,11 @@
       "Bash(find:*)",
       "mcp__mcp-gateway__mssql_sandbox_prod_connect_database",
       "mcp__mcp-gateway__mssql_sandbox_prod_execute_query",
-      "mcp__mcp-gateway__mssql_sandbox_prod_describe_table"
+      "mcp__mcp-gateway__mssql_sandbox_prod_describe_table",
+      "mcp__mcp-gateway__fs_list_directory",
+      "mcp__mcp-gateway__mssql_prod_connect_database",
+      "mcp__mcp-gateway__mssql_prod_execute_query",
+      "mcp__mcp-gateway__mssql_prod_get_schema"
     ],
     "deny": [],
     "ask": []

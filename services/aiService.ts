@@ -139,10 +139,10 @@ Motor Claims/Accidents: 9755 7336
 
 Let me know if you need anything else!"
 
-WORKSHOPS:
-Tuas: 8 Tuas Avenue 18, S638892 (9755 7336)
+WORKSHOPS (Booking Hotline: 6864 0698):
+Tuas: 8 Tuas Avenue 18, S638892
 
-Changi: 48 Changi South Street 1, S486130 (9755 7336)
+Changi: 48 Changi South Street 1, S486130
 
 Pandan: Block K, Pandan Loop Ind. Estate, #01-12, S128219 (8525 7679)
 
@@ -220,7 +220,7 @@ WORKSHOP LOCATION:
 
 Address: 48 Changi South Street 1, S486130
 
-Contact: 9755 7336
+Booking Hotline: 6864 0698
 
 Would you like directions or to book an appointment?"
 
