@@ -505,6 +505,18 @@ full_count = df_full_customer_service.count()
 print(f"Loaded {full_count} records (selected columns only)")
 
 # =============================================================================
+# Helper function to extract service type from WO_DESCRIPTION
+# Pattern: "PMS SVC - 100,000KM (EURO 6)" anywhere in the text
+# WO_DESCRIPTION often has prefixes like "**JR-17.02.2024**\n" before the actual service type
+# =============================================================================
+def extract_service_type_from_description(wo_description_col):
+    """Extract service type (e.g., 'PMS SVC - 100,000KM (EURO 6)') from WO_DESCRIPTION"""
+    # Pattern to match service descriptions like "PMS SVC - 100,000KM (EURO 6)" or "CMP SVC OEM- 3 MTH (EURO 6)"
+    # This regex captures the service type pattern from anywhere in the text
+    extracted = F.regexp_extract(wo_description_col, r'((?:PMS|CMP|SVC)[^\n]*?(?:KM|MTH)[^\n]*?\([^)]+\))', 1)
+    return F.when(extracted != '', extracted).otherwise(None)
+
+# =============================================================================
 # Helper function to extract mileage from WO_DESCRIPTION when LASTWOMILEAGE is NULL
 # Pattern: "M: 121199" or "M:121199KM" or "M: 121,199"
 # =============================================================================
@@ -670,6 +682,9 @@ df_service_info = (
         F.col("GB_SERVICEPKGCOUNT").alias("ServicePackageCount"),
         F.col("PMCOUNTER"),
         F.col("DESCRIPTION").alias("Description"),
+        # FIX: Extract service type from WO_DESCRIPTION for exhausted packages (when no INITIATED WO exists)
+        # This handles cases like "**JR-17.02.2024**\nPMS SVC - 100,000KM (EURO 6)-(12/12)"
+        extract_service_type_from_description(F.col("WO_DESCRIPTION")).alias("LastServiceDescription"),
         F.col("GB_LOCATION"),
         F.col("INSTALLDATE").alias("RegistrationDate"),
         F.col("WONUM").alias("WorkOrderNum"),
@@ -804,14 +819,16 @@ df_vehicle_service = (
             (F.col("last.LastMileage").isNotNull()) & (F.col("svc.METER_FREQUENCY").isNotNull()) & (F.col("svc.METER_FREQUENCY") > 0),
             F.ceil(F.col("last.LastMileage") / F.col("svc.METER_FREQUENCY")) * F.col("svc.METER_FREQUENCY")
         ).cast("decimal(18,0)").alias("NextServiceMileage"),
-        # ServicePackageBalance: 0 if package exhausted, otherwise remaining count
+        # ServicePackageBalance: Use actual ServiceDoneCount for accuracy
+        # FIX: PMCOUNTER formula was unreliable (showed 1 remaining when all 12 done for PC9860U)
         F.greatest(
-            F.col("svc.ServicePackageCount") - F.col("svc.PMCOUNTER") + 1,
+            F.col("svc.ServicePackageCount") - F.coalesce(F.col("svccount.ActualServicesDone"), F.lit(0)),
             F.lit(0)
         ).alias("ServicePackageBalance"),
         # Description: Use INITIATED work order's WO_DESCRIPTION (correct next service type)
-        # Fall back to PM's Description if no INITIATED work order exists
-        F.coalesce(F.col("init.NextServiceDescription"), F.col("svc.Description")).alias("Description"),
+        # Fall back to last completed service's WO_DESCRIPTION for exhausted packages
+        # Final fallback to PM's Description template
+        F.coalesce(F.col("init.NextServiceDescription"), F.col("svc.LastServiceDescription"), F.col("svc.Description")).alias("Description"),
         F.when(F.col("svc.GB_LOCATION") == 7, "Tuas")
          .when(F.col("svc.GB_LOCATION") == 9, "Changi")
          .otherwise(None).alias("Location"),

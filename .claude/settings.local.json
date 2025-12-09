@@ -40,7 +40,9 @@
       "mcp__mcp-gateway__fs_list_directory",
       "mcp__mcp-gateway__mssql_prod_connect_database",
       "mcp__mcp-gateway__mssql_prod_execute_query",
-      "mcp__mcp-gateway__mssql_prod_get_schema"
+      "mcp__mcp-gateway__mssql_prod_get_schema",
+      "WebFetch(domain:10.88.0.69)",
+      "Bash(/tmp/test_chatbot.sh:*)"
     ],
     "deny": [],
     "ask": []
