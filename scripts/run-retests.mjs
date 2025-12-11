@@ -158,6 +158,14 @@ function deriveChecks({ vehicleReg, expectedText }) {
   return checks;
 }
 
+function statusSuggestsFailure(statusText) {
+  if (!statusText) return false;
+  const clean = stripMarkdown(String(statusText)).toLowerCase();
+  if (clean.includes('still needs fix')) return true;
+  if (clean.includes(':x:')) return true;
+  return false;
+}
+
 function applyChecks(message, checks) {
   const results = [];
   const msg = String(message || '');
@@ -206,13 +214,16 @@ function parseMarkdownRetest(md, fileName) {
     const section = md.slice(start, end);
     const expectedMatch = section.match(/^\*\*Expected:\*\*\s*(.+?)\s*$/mi);
     const expectedText = expectedMatch ? expectedMatch[1].trim() : null;
+    const statusMatch = section.match(/^\*\*Status:\*\*\s*(.+?)\s*$/mi);
+    const statusText = statusMatch ? statusMatch[1].trim() : null;
 
     questions.push({
       id: `${path.basename(fileName)}:Q${hits[i].qNo}`,
       qNo: hits[i].qNo,
       vehicleReg,
       query: hits[i].question,
-      expectedText
+      expectedText,
+      statusText
     });
   }
 
@@ -325,10 +336,20 @@ async function main() {
     const message = resp.json?.message ?? '';
 
     const checks = deriveChecks({ vehicleReg: t.vehicleReg, expectedText: t.expectedText });
+    const hasChecks = checks.length > 0;
     const checkResults = applyChecks(message, checks);
-    const checksOk = checkResults.every(r => r.ok);
+    const checksOk = hasChecks ? checkResults.every(r => r.ok) : true;
+    const statusFail = statusSuggestsFailure(t.statusText);
 
-    const ok = resp.ok && typeof message === 'string' && message.length > 0 && checksOk;
+    // If we have explicit checks, trust them even if the status text is stale.
+    // If we have no checks (e.g., missing Expected), fall back to the status text.
+    const ok =
+      resp.ok &&
+      typeof message === 'string' &&
+      message.length > 0 &&
+      (hasChecks ? checksOk : !statusFail);
+
+    const statusConflict = hasChecks && statusFail && checksOk;
     if (ok) passed += 1;
     else failed += 1;
 
@@ -338,6 +359,7 @@ async function main() {
       vehicleReg: t.vehicleReg,
       query: t.query,
       expectedText: t.expectedText,
+      status: { text: t.statusText ?? null, fail: statusFail, conflict: statusConflict },
       http: { ok: resp.ok, status: resp.status },
       message,
       checks: checkResults,
@@ -346,11 +368,19 @@ async function main() {
 
     const tag = ok ? 'PASS' : 'FAIL';
     console.log(`[${tag}] ${t.id}`);
+    if (statusConflict) {
+      console.log('  Note: Status marked as needs-fix, but checks passed (treating as PASS).');
+    }
     if (!ok) {
       console.log(`  Query: ${t.query}`);
       if (t.expectedText) console.log(`  Expected: ${t.expectedText}`);
       console.log(`  HTTP: ${resp.status}`);
       console.log(`  Message: ${String(message).slice(0, 220).replace(/\s+/g, ' ')}${String(message).length > 220 ? '…' : ''}`);
+      if (!hasChecks && statusFail && t.statusText) {
+        console.log(`  Status marked as needs-fix: ${t.statusText} (no Expected provided)`);
+      } else if (hasChecks && statusFail && !checksOk && t.statusText) {
+        console.log(`  Status marked as needs-fix: ${t.statusText}`);
+      }
       const badChecks = checkResults.filter(r => !r.ok);
       if (badChecks.length) {
         console.log('  Failed checks:');
