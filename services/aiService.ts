@@ -372,6 +372,20 @@ export class AIService {
                 lastServiceInfo = 'No services completed yet';
             }
 
+            // Check if repair was done on the same date as last service
+            let repairDuringLastService = '';
+            if (vehicleData.lastServiceDate && vehicleData.lastRepairDate) {
+                const lastServiceDateStr = formatDate(vehicleData.lastServiceDate);
+                const lastRepairDateStr = formatDate(vehicleData.lastRepairDate);
+                if (lastServiceDateStr === lastRepairDateStr && vehicleData.lastRepairDescription) {
+                    repairDuringLastService = `YES - Repair done on same date: ${vehicleData.lastRepairDescription}`;
+                } else {
+                    repairDuringLastService = 'No repair work was done during the last service visit';
+                }
+            } else {
+                repairDuringLastService = 'No repair records found for the last service date';
+            }
+
             vehicleContext = `
 ═══════════════════════════════════════
 CURRENT VEHICLE: ${vehicleData.regNo}
@@ -383,7 +397,7 @@ SERVICE INFORMATION:
 • Service Interval: ${vehicleData.serviceInterval || vehicleData.interval || 'Standard'}
 • Current Mileage: ${vehicleData.currentMileage?.toLocaleString() ?? 'N/A'} km
 • Last Service: ${lastServiceInfo}
-• Last Repair Work: ${vehicleData.lastRepairJob || 'No specific repair jobs recorded - standard service only'}
+• REPAIR DURING LAST SERVICE: ${repairDuringLastService}
 • Assigned Workshop: ${vehicleData.location || 'Not assigned'}
 
 PACKAGE & WARRANTY:
