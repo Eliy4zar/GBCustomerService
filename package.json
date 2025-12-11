@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "retest": "node scripts/run-retests.mjs",
+    "retest:remote": "node scripts/run-retests.mjs --base-url http://10.88.0.69:3000",
+    "retest:json": "node scripts/run-retests.mjs --json-out retest-results.json"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",

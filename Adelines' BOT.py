@@ -240,7 +240,15 @@ print(f"workorder records to process: {workorder.count()}")
 # Load reference tables (full load - for joining)
 # OPTIMIZED: Filter GB_KARDEX to last 5 years (reduces from 1M to ~185K records)
 gb_kardex = spark.sql("""
-    SELECT * FROM GB_KARDEX
+    SELECT
+        wonum,
+        assetnum,
+        siteid,
+        wocompleteddate,
+        natureofcomplaint,
+        mileage,
+        description as gk_description_raw
+    FROM GB_KARDEX
     WHERE UPPER(siteid) = 'GBE'
     AND (
         wocompleteddate >= date_sub(current_date(), 365 * 5)
@@ -263,6 +271,10 @@ print(f"jobplan records: {jobplan.count()}")
 
 pmmeter = spark.sql("SELECT * FROM pmmeter")
 print(f"pmmeter records: {pmmeter.count()}")
+
+# NOTE: GB_FaultCode table is NOT needed - the "REPLACE BATTERY" text is in gb_kardex.description
+# gb_kardex.description contains the actual repair actions (e.g., "REPLACE BATTERY", "STARTED ENGINE")
+# This field is joined below and aliased as GK_DESCRIPTION for battery replacement detection
 
 
 # =============================================================================
@@ -364,7 +376,11 @@ df_customer_service = (
         ).otherwise(
             F.lit(None)
         ).alias("GB_SERVICEPKGTYPE"),
-        F.col("WO.changedate").alias("CHANGEDATE")
+        F.col("WO.changedate").alias("CHANGEDATE"),
+        # GK_DESCRIPTION: From gb_kardex.description - contains actual repair actions
+        # e.g., "REPLACE BATTERY", "STARTED ENGINE - CHECK CHARGING OK"
+        # This is the field where battery replacements are recorded
+        F.col("GK.gk_description_raw").alias("GK_DESCRIPTION")
     )
 )
 
@@ -419,6 +435,12 @@ try:
             ALTER TABLE dbo.GBCustomerService ADD GB_SERVICEPKGTYPE NVARCHAR(50) NULL;
             PRINT 'Added GB_SERVICEPKGTYPE column to GBCustomerService';
         END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND name = 'GK_DESCRIPTION')
+        BEGIN
+            ALTER TABLE dbo.GBCustomerService ADD GK_DESCRIPTION NVARCHAR(MAX) NULL;
+            PRINT 'Added GK_DESCRIPTION column to GBCustomerService';
+        END
     END
 
     -- 2. Update Staging Table Schema (Only if it exists)
@@ -434,6 +456,12 @@ try:
         BEGIN
             ALTER TABLE dbo.staging_GBCustomerService ADD GB_SERVICEPKGTYPE NVARCHAR(50) NULL;
             PRINT 'Added GB_SERVICEPKGTYPE column to staging_GBCustomerService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND name = 'GK_DESCRIPTION')
+        BEGIN
+            ALTER TABLE dbo.staging_GBCustomerService ADD GK_DESCRIPTION NVARCHAR(MAX) NULL;
+            PRINT 'Added GK_DESCRIPTION column to staging_GBCustomerService';
         END
     END
     """
@@ -459,13 +487,13 @@ try:
         print("Inserting all records...")
         (
             df_customer_service.select(
-            "GB_ASSETREGISTRATIONNO", "WONUM", "PMNEXTDUEDATE", "GB_SERVCODE", "DESCRIPTION", 
-            "GB_WARRANTYENDDATE", "GBEXTDWARENDDATE", "GB_SERVICEPKGCOUNT", "PMCOUNTER", "GB_LOCATION", 
-            "WOTARSTARTDATE", "LASTPMWOGENREAD", "WORKTYPE", "FREQUENCY", "FREQUNIT", "SITEID", 
-            "ASSETNUM", "WOCOMPLETEDDATE", "WO_DESCRIPTION", "NATUREOFCOMPLAINT", "STATUS", 
-            "WOMILEAGE", "LASTWOMILEAGE", "GB_CUSTOMERAGREEMENT", "GB_SALESMANCODE", "ENDDATE", 
-            "INSTALLDATE", "LASTSERVICEDATE", "UNIT_FREQUENCY", "METER_FREQUENCY", "CHANGEDATE", 
-            "LASTSTARTDATE", "PMNUM", "GB_SERVICEPKGTYPE"
+            "GB_ASSETREGISTRATIONNO", "WONUM", "PMNEXTDUEDATE", "GB_SERVCODE", "DESCRIPTION",
+            "GB_WARRANTYENDDATE", "GBEXTDWARENDDATE", "GB_SERVICEPKGCOUNT", "PMCOUNTER", "GB_LOCATION",
+            "WOTARSTARTDATE", "LASTPMWOGENREAD", "WORKTYPE", "FREQUENCY", "FREQUNIT", "SITEID",
+            "ASSETNUM", "WOCOMPLETEDDATE", "WO_DESCRIPTION", "NATUREOFCOMPLAINT", "STATUS",
+            "WOMILEAGE", "LASTWOMILEAGE", "GB_CUSTOMERAGREEMENT", "GB_SALESMANCODE", "ENDDATE",
+            "INSTALLDATE", "LASTSERVICEDATE", "UNIT_FREQUENCY", "METER_FREQUENCY", "CHANGEDATE",
+            "LASTSTARTDATE", "PMNUM", "GB_SERVICEPKGTYPE", "GK_DESCRIPTION"
         ).write.format("jdbc")
             .option("url", jdbc_url)
             .option("dbtable", target_table)
@@ -553,7 +581,7 @@ columns_needed = """
     WOTARSTARTDATE, LASTWOMILEAGE, CHANGEDATE, GB_WARRANTYENDDATE,
     GBEXTDWARENDDATE, GB_SERVICEPKGCOUNT, PMCOUNTER, DESCRIPTION,
     GB_LOCATION, INSTALLDATE, METER_FREQUENCY, FREQUENCY, PMNEXTDUEDATE,
-    NATUREOFCOMPLAINT, WO_DESCRIPTION, PMNUM, GB_SERVICEPKGTYPE
+    NATUREOFCOMPLAINT, WO_DESCRIPTION, PMNUM, GB_SERVICEPKGTYPE, GK_DESCRIPTION
 """
 
 df_full_customer_service = (
@@ -850,8 +878,11 @@ df_recent_repairs = (
     )
 )
 
-# Get battery replacement info (check if battery was ever replaced)
-# FIX: Use COALESCE for ordering and also check WO_DESCRIPTION for battery mentions
+# Get battery replacement info (check if battery was actually REPLACED, not just diagnosed)
+# FIX: Must contain "REPLACE BATTERY" or "BATTERY REPLACE" as adjacent words
+# Example: "CHECK BATTERY CONDITION" + "REPLACE PCV FILTER" should NOT match
+# Only "REPLACE BATTERY" or "REPLACED BATTERY" or "BATTERY REPLACEMENT" should match
+# GK_DESCRIPTION (from gb_kardex.description) contains the actual repair actions like "REPLACE BATTERY"
 battery_window = Window.partitionBy("GB_ASSETREGISTRATIONNO").orderBy(
     F.coalesce(F.col("WOCOMPLETEDDATE"), F.col("CHANGEDATE")).desc_nulls_last()
 )
@@ -862,12 +893,13 @@ df_battery_info = (
         (F.col("GB_ASSETREGISTRATIONNO").isNotNull()) &
         (F.col("GB_ASSETREGISTRATIONNO") != "") &
         (F.trim(F.upper(F.col("STATUS"))) == "CLOSED") &
-        # Check both NATUREOFCOMPLAINT and WO_DESCRIPTION for battery mentions
+        # Must have "REPLACE" and "BATTERY" as adjacent words (within a few characters)
+        # Patterns: "REPLACE BATTERY", "REPLACED BATTERY", "BATTERY REPLACE", "BATTERY REPLACED", "BATTERY REPLACEMENT"
+        # Use regex to match these patterns
         (
-            F.upper(F.col("NATUREOFCOMPLAINT")).contains("BATTERY") |
-            F.upper(F.col("NATUREOFCOMPLAINT")).contains("BATT") |
-            F.upper(F.col("WO_DESCRIPTION")).contains("BATTERY") |
-            F.upper(F.col("WO_DESCRIPTION")).contains("BATT")
+            F.upper(F.coalesce(F.col("GK_DESCRIPTION"), F.lit(""))).rlike("REPLACE[D]?\\s+BATTERY|BATTERY\\s+REPLACE[D]?|BATTERY\\s+REPLACEMENT") |
+            F.upper(F.col("NATUREOFCOMPLAINT")).rlike("REPLACE[D]?\\s+BATTERY|BATTERY\\s+REPLACE[D]?|BATTERY\\s+REPLACEMENT") |
+            F.upper(F.col("WO_DESCRIPTION")).rlike("REPLACE[D]?\\s+BATTERY|BATTERY\\s+REPLACE[D]?|BATTERY\\s+REPLACEMENT")
         )
     )
     .withColumn("RowNum", F.row_number().over(battery_window))

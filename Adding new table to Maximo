@@ -1,0 +1,8 @@
+-- ============================================
+-- NOTE: GB_FaultCode table is NOT needed for battery replacement detection
+-- The "REPLACE BATTERY" text is stored in gb_kardex.description field
+-- which is already synced via the main workorder/gb_kardex join
+-- ============================================
+
+-- This file is kept for reference only.
+-- No additional tables need to be added to Fabric for battery detection.

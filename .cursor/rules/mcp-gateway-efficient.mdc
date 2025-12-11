@@ -1,0 +1,125 @@
+---
+name: mcp-gateway-efficient
+description: Efficiently use MCP Gateway with progressive tool disclosure and code execution. Activates when gateway_* tools are available to minimize token usage, batch operations, and maximize response speed.
+---
+
+# MCP Gateway Efficient Usage
+
+## Core Principles
+
+1. **Progressive disclosure** - Never load all schemas upfront
+2. **Batch operations** - Use `gateway_execute_code` for multiple operations
+3. **Filter at source** - Use `gateway_call_tool_filtered` to reduce data transfer
+4. **Compute at gateway** - Use `gateway_call_tool_aggregate` instead of fetching all data
+
+## Tool Discovery Flow
+
+1. **List names** → `gateway_list_tool_names` (minimal tokens)
+2. **Search** → `gateway_search_tools(query, detailLevel: "name_description", limit: 10)`
+3. **Get schema** → `gateway_get_tool_schema(toolName)` only when ready to use
+
+**Detail levels**: `name_only` < `name_description` < `full_schema` (use sparingly)
+
+## Batch Operations
+
+**Use `gateway_execute_code`** instead of multiple sequential calls:
+
+```typescript
+// Sandbox auto-generates SDK, supports async/await, returns console.log only
+gateway_execute_code({
+  code: "const [users, orders] = await Promise.all([\n  mssql.executeQuery({ query: 'SELECT TOP 10 * FROM users' }),\n  mssql.executeQuery({ query: 'SELECT COUNT(*) as count FROM orders' })\n]);\nconsole.log({ userCount: users.length, orderCount: orders[0].count });",
+  timeout: 30000
+})
+```
+
+## Result Filtering
+
+**Use `gateway_call_tool_filtered`** to reduce token consumption:
+
+```typescript
+gateway_call_tool_filtered({
+  toolName: "mssql_get_table_data",
+  args: { tableName: "users" },
+  filter: {
+    maxRows: 10,
+    fields: ["id", "name", "email"],
+    format: "summary" // or "full" | "sample"
+  }
+})
+```
+
+## Aggregations
+
+**Use `gateway_call_tool_aggregate`** instead of fetching all data:
+
+```typescript
+gateway_call_tool_aggregate({
+  toolName: "mssql_get_table_data",
+  args: { tableName: "orders" },
+  aggregation: {
+    operation: "groupBy", // count | sum | avg | min | max | groupBy | distinct
+    groupByField: "status"
+  }
+})
+```
+
+## Parallel Execution
+
+**Use `gateway_call_tools_parallel`** for independent operations:
+
+```typescript
+gateway_call_tools_parallel({
+  calls: [
+    { toolName: "mssql_execute_query", args: { query: "SELECT 1" } },
+    { toolName: "fs_read_file", args: { path: "/config.json" } }
+  ]
+})
+```
+
+## MSSQL Multi-Database
+
+**Always prefix queries with `USE [database_name];`** when default DB differs:
+
+```typescript
+gateway_call_tools_parallel({
+  calls: [
+    { 
+      toolName: "mssql_prod_execute_query", 
+      args: { query: "USE MAXDB76; SELECT TOP 10 * FROM workorder WHERE status = 'CLOSED'" }
+    }
+  ]
+})
+```
+
+## Skills (Reusable Patterns)
+
+- **List**: `gateway_list_skills()`
+- **Search**: `gateway_search_skills({ query: "export" })`
+- **Execute**: `gateway_execute_skill({ name: "export-active-users", inputs: { limit: 50 } })`
+- **Create**: `gateway_create_skill({ name, description, code, tags })`
+
+## Quick Decision Matrix
+
+| Need | Tool |
+|------|------|
+| Discover tools | `gateway_list_tool_names` |
+| Find specific | `gateway_search_tools` |
+| Tool details | `gateway_get_tool_schema` |
+| Multiple ops | `gateway_execute_code` |
+| Large results | `gateway_call_tool_filtered` |
+| Statistics | `gateway_call_tool_aggregate` |
+| Parallel ops | `gateway_call_tools_parallel` |
+| Reuse pattern | `gateway_execute_skill` |
+
+## Token Impact
+
+| Approach | Tokens |
+|----------|--------|
+| Load 300 schemas | ~50k |
+| List names only | ~500 |
+| Fetch 1000 rows raw | ~20k |
+| Filtered/aggregated | ~200 |
+| 5 sequential calls | 5x overhead |
+| Batched code exec | 1x overhead |
+
+**Key**: Always prefer filtered/aggregated calls and batch operations over raw data fetches.
