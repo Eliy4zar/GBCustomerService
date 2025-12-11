@@ -42,7 +42,12 @@
       "mcp__mcp-gateway__mssql_prod_execute_query",
       "mcp__mcp-gateway__mssql_prod_get_schema",
       "WebFetch(domain:10.88.0.69)",
-      "Bash(/tmp/test_chatbot.sh:*)"
+      "Bash(/tmp/test_chatbot.sh:*)",
+      "mcp__mcp-gateway__gateway_search_tools",
+      "Bash(cd:*)",
+      "Bash(python3:*)",
+      "mcp__mcp-gateway__gateway_list_tool_names",
+      "mcp__mcp-gateway__gateway_call_tool_filtered"
     ],
     "deny": [],
     "ask": []

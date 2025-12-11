@@ -349,6 +349,21 @@ df_customer_service = (
         F.col("PM.frequency").alias("UNIT_FREQUENCY"),
         F.col("PMM.frequency").alias("METER_FREQUENCY"),
         F.col("PM.laststartdate").alias("LASTSTARTDATE"),
+        F.col("PM.pmnum").alias("PMNUM"),
+        # GB_SERVICEPKGTYPE: Extract from PM description (e.g., "PMP SVC - 3 MTH/10,000KM" -> "PMP")
+        # This identifies if it's a PMP (regular package) or PMS (irregular milestones)
+        F.when(
+            F.upper(F.col("JP.description")).startswith("PMP"),
+            F.lit("PMP")
+        ).when(
+            F.upper(F.col("JP.description")).startswith("PMS"),
+            F.lit("PMS")
+        ).when(
+            F.upper(F.col("JP.description")).startswith("CMP"),
+            F.lit("CMP")
+        ).otherwise(
+            F.lit(None)
+        ).alias("GB_SERVICEPKGTYPE"),
         F.col("WO.changedate").alias("CHANGEDATE")
     )
 )
@@ -384,6 +399,48 @@ print("=" * 60)
 print("STEP 3: Pushing GBCustomerService to Azure SQL")
 print("=" * 60)
 
+# =============================================================================
+# SCHEMA MIGRATION: Ensure PMNUM column exists
+# =============================================================================
+try:
+    print("Checking if PMNUM column exists in target tables...")
+    add_column_sql = """
+    -- 1. Update Target Table Schema
+    IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND type = 'U')
+    BEGIN
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND name = 'PMNUM')
+        BEGIN
+            ALTER TABLE dbo.GBCustomerService ADD PMNUM NVARCHAR(50) NULL;
+            PRINT 'Added PMNUM column to GBCustomerService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND name = 'GB_SERVICEPKGTYPE')
+        BEGIN
+            ALTER TABLE dbo.GBCustomerService ADD GB_SERVICEPKGTYPE NVARCHAR(50) NULL;
+            PRINT 'Added GB_SERVICEPKGTYPE column to GBCustomerService';
+        END
+    END
+
+    -- 2. Update Staging Table Schema (Only if it exists)
+    IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND type = 'U')
+    BEGIN
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND name = 'PMNUM')
+        BEGIN
+            ALTER TABLE dbo.staging_GBCustomerService ADD PMNUM NVARCHAR(50) NULL;
+            PRINT 'Added PMNUM column to staging_GBCustomerService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND name = 'GB_SERVICEPKGTYPE')
+        BEGIN
+            ALTER TABLE dbo.staging_GBCustomerService ADD GB_SERVICEPKGTYPE NVARCHAR(50) NULL;
+            PRINT 'Added GB_SERVICEPKGTYPE column to staging_GBCustomerService';
+        END
+    END
+    """
+    execute_sql(add_column_sql)
+except Exception as e:
+    print(f"Warning: Could not check/update schema: {str(e)}")
+
 target_table = "dbo.GBCustomerService"
 staging_table = "dbo.staging_GBCustomerService"
 primary_key = ["WONUM", "SITEID", "ASSETNUM"]
@@ -401,7 +458,15 @@ try:
         
         print("Inserting all records...")
         (
-            df_customer_service.write.format("jdbc")
+            df_customer_service.select(
+            "GB_ASSETREGISTRATIONNO", "WONUM", "PMNEXTDUEDATE", "GB_SERVCODE", "DESCRIPTION", 
+            "GB_WARRANTYENDDATE", "GBEXTDWARENDDATE", "GB_SERVICEPKGCOUNT", "PMCOUNTER", "GB_LOCATION", 
+            "WOTARSTARTDATE", "LASTPMWOGENREAD", "WORKTYPE", "FREQUENCY", "FREQUNIT", "SITEID", 
+            "ASSETNUM", "WOCOMPLETEDDATE", "WO_DESCRIPTION", "NATUREOFCOMPLAINT", "STATUS", 
+            "WOMILEAGE", "LASTWOMILEAGE", "GB_CUSTOMERAGREEMENT", "GB_SALESMANCODE", "ENDDATE", 
+            "INSTALLDATE", "LASTSERVICEDATE", "UNIT_FREQUENCY", "METER_FREQUENCY", "CHANGEDATE", 
+            "LASTSTARTDATE", "PMNUM", "GB_SERVICEPKGTYPE"
+        ).write.format("jdbc")
             .option("url", jdbc_url)
             .option("dbtable", target_table)
             .options(**jdbc_props)
@@ -488,7 +553,7 @@ columns_needed = """
     WOTARSTARTDATE, LASTWOMILEAGE, CHANGEDATE, GB_WARRANTYENDDATE,
     GBEXTDWARENDDATE, GB_SERVICEPKGCOUNT, PMCOUNTER, DESCRIPTION,
     GB_LOCATION, INSTALLDATE, METER_FREQUENCY, FREQUENCY, PMNEXTDUEDATE,
-    NATUREOFCOMPLAINT, WO_DESCRIPTION
+    NATUREOFCOMPLAINT, WO_DESCRIPTION, PMNUM, GB_SERVICEPKGTYPE
 """
 
 df_full_customer_service = (
@@ -515,6 +580,18 @@ def extract_service_type_from_description(wo_description_col):
     # This regex captures the service type pattern from anywhere in the text
     extracted = F.regexp_extract(wo_description_col, r'((?:PMS|CMP|SVC)[^\n]*?(?:KM|MTH)[^\n]*?\([^)]+\))', 1)
     return F.when(extracted != '', extracted).otherwise(None)
+
+# =============================================================================
+# Helper function to extract milestone mileage from service description
+# Pattern: "PMS SVC - 100,000KM" -> 100000, "PMS SVC - 50,000KM" -> 50000
+# =============================================================================
+def extract_milestone_mileage_from_description(description_col):
+    """Extract milestone mileage from PMS service description (e.g., 'PMS SVC - 100,000KM' -> 100000)"""
+    # Regex to extract number before "KM" in patterns like "100,000KM" or "50000KM"
+    extracted = F.regexp_extract(description_col, r'(\d{1,3}(?:,\d{3})*)\s*KM', 1)
+    # Remove commas and convert to number
+    cleaned = F.regexp_replace(extracted, ',', '')
+    return F.when(cleaned != '', cleaned.cast('decimal(18,0)')).otherwise(None)
 
 # =============================================================================
 # Helper function to extract mileage from WO_DESCRIPTION when LASTWOMILEAGE is NULL
@@ -566,20 +643,10 @@ df_last_completed = (
 )
 
 # =============================================================================
-# Count ACTUAL completed services per vehicle (for accurate ServiceDoneCount)
-# FIX: PMCOUNTER - 1 is unreliable for exhausted packages, count actual CLOSED records
+# Count ACTUAL completed services per vehicle
+# MOVED: Logic moved below df_service_info to allow filtering by PMNUM
 # =============================================================================
-df_service_count = (
-    df_full_customer_service
-    .filter(
-        (F.col("GB_ASSETREGISTRATIONNO").isNotNull()) &
-        (F.col("GB_ASSETREGISTRATIONNO") != "") &
-        (F.trim(F.upper(F.col("STATUS"))) == "CLOSED") &
-        (F.trim(F.upper(F.col("WORKTYPE"))) == "SERVICE")
-    )
-    .groupBy(F.col("GB_ASSETREGISTRATIONNO").alias("Vehicle"))
-    .agg(F.count("*").alias("ActualServicesDone"))
-)
+
 
 # Get CURRENT MILEAGE from most recent work order with mileage
 # FIX: Also extract mileage from WO_DESCRIPTION if LASTWOMILEAGE is NULL
@@ -689,8 +756,29 @@ df_service_info = (
         F.col("INSTALLDATE").alias("RegistrationDate"),
         F.col("WONUM").alias("WorkOrderNum"),
         F.col("METER_FREQUENCY"),
-        F.col("FREQUENCY")
+        F.col("FREQUENCY"),
+        F.col("METER_FREQUENCY"),
+        F.col("FREQUENCY"),
+        F.col("PMNUM").alias("ServicePackageId"),
+        F.col("GB_SERVICEPKGTYPE").alias("ServicePackageType")
     )
+)
+
+# =============================================================================
+# Count ACTUAL completed services per vehicle (for accurate ServiceDoneCount)
+# FIX: Filter by PMNUM to only count services for the CURRENT package
+# =============================================================================
+df_service_count = (
+    df_full_customer_service.alias("WO")
+    .join(df_service_info.alias("INFO"), 
+          F.col("WO.GB_ASSETREGISTRATIONNO") == F.col("INFO.Vehicle"))
+    .filter(
+        (F.col("WO.PMNUM") == F.col("INFO.ServicePackageId")) &
+        (F.trim(F.upper(F.col("WO.STATUS"))) == "CLOSED") &
+        (F.trim(F.upper(F.col("WO.WORKTYPE"))) == "SERVICE")
+    )
+    .groupBy(F.col("INFO.Vehicle"))
+    .agg(F.count("*").alias("ActualServicesDone"))
 )
 
 # =============================================================================
@@ -814,11 +902,28 @@ df_vehicle_service = (
         # LastServiceDate from the most recent CLOSED work order's WOCOMPLETEDDATE
         F.col("last.LastServiceDate"),
         F.col("last.LastMileage"),
-        # NextServiceMileage = Round UP to next service interval (e.g., 121199 with 10000 interval = 130000)
+        # NextServiceMileage calculation:
+        # PMP = Regular package → LastMileage + MeterFrequency (e.g., 87217 + 10000 = 97217)
+        # PMS = Milestone service → Extract from next service description (e.g., "PMS SVC - 100,000KM" → 100000)
+        # CMP = Comprehensive maintenance → Often time-based, no mileage calc needed
         F.when(
-            (F.col("last.LastMileage").isNotNull()) & (F.col("svc.METER_FREQUENCY").isNotNull()) & (F.col("svc.METER_FREQUENCY") > 0),
-            F.ceil(F.col("last.LastMileage") / F.col("svc.METER_FREQUENCY")) * F.col("svc.METER_FREQUENCY")
-        ).cast("decimal(18,0)").alias("NextServiceMileage"),
+            # PMP: Calculate as LastMileage + MeterFrequency
+            (F.col("svc.ServicePackageType").startswith("PMP")) &
+            (F.col("last.LastMileage").isNotNull()) &
+            (F.col("svc.METER_FREQUENCY").isNotNull()) &
+            (F.col("svc.METER_FREQUENCY") > 0),
+            F.col("last.LastMileage") + F.col("svc.METER_FREQUENCY")
+        ).when(
+            # PMS: Extract milestone mileage from next service description
+            (F.col("svc.ServicePackageType").startswith("PMS")) &
+            (F.col("init.NextServiceDescription").isNotNull()),
+            extract_milestone_mileage_from_description(F.col("init.NextServiceDescription"))
+        ).when(
+            # PMS fallback: Extract from last service description if no INITIATED WO
+            (F.col("svc.ServicePackageType").startswith("PMS")) &
+            (F.col("svc.LastServiceDescription").isNotNull()),
+            extract_milestone_mileage_from_description(F.col("svc.LastServiceDescription"))
+        ).otherwise(None).cast("decimal(18,0)").alias("NextServiceMileage"),
         # ServicePackageBalance: Use actual ServiceDoneCount for accuracy
         # FIX: PMCOUNTER formula was unreliable (showed 1 remaining when all 12 done for PC9860U)
         F.greatest(
