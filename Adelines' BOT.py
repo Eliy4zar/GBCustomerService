@@ -167,7 +167,7 @@ if is_full_refresh:
     # ==========================================================================
     workorder = spark.sql("""
         SELECT * FROM workorder
-        WHERE UPPER(siteid) = 'GBE'
+        WHERE UPPER(siteid) IN ('GBE', 'MV')
         AND (
             -- Completed SERVICE/REPAIR records (last 5 years for history)
             (
@@ -212,7 +212,7 @@ else:
         LEFT JOIN asset a ON wo.assetnum = a.assetnum AND wo.siteid = a.siteid
         LEFT JOIN pm ON wo.pmnum = pm.pmnum AND wo.siteid = pm.siteid
         LEFT JOIN GB_KARDEX gk ON wo.wonum = gk.wonum AND wo.assetnum = gk.assetnum AND wo.siteid = gk.siteid
-        WHERE UPPER(wo.siteid) = 'GBE'
+        WHERE UPPER(wo.siteid) IN ('GBE', 'MV')
         AND (
             wo.changedate > '{last_sync_str}'           -- Workorder changed
             OR a.changedate > '{last_sync_str}'         -- Asset changed
@@ -249,7 +249,7 @@ gb_kardex = spark.sql("""
         mileage,
         description as gk_description_raw
     FROM GB_KARDEX
-    WHERE UPPER(siteid) = 'GBE'
+    WHERE UPPER(siteid) IN ('GBE', 'MV')
     AND (
         wocompleteddate >= date_sub(current_date(), 365 * 5)
         OR wocompleteddate IS NULL

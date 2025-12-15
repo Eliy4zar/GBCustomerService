@@ -48,7 +48,8 @@
       "Bash(python3:*)",
       "mcp__mcp-gateway__gateway_list_tool_names",
       "mcp__mcp-gateway__gateway_call_tool_filtered",
-      "mcp__mcp-gateway__gateway_call_tools_parallel"
+      "mcp__mcp-gateway__gateway_call_tools_parallel",
+      "Bash(git config:*)"
     ],
     "deny": [],
     "ask": []
