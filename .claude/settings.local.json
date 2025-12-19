@@ -49,7 +49,11 @@
       "mcp__mcp-gateway__gateway_list_tool_names",
       "mcp__mcp-gateway__gateway_call_tool_filtered",
       "mcp__mcp-gateway__gateway_call_tools_parallel",
-      "Bash(git config:*)"
+      "Bash(git config:*)",
+      "Bash(git push:*)",
+      "Bash(npm run dev:*)",
+      "Bash(node --version:*)",
+      "Bash(npm --version:*)"
     ],
     "deny": [],
     "ask": []

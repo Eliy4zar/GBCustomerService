@@ -172,7 +172,7 @@ export default function Home() {
                                     <Bot size={16} />
                                 </div>
                                 <div className={styles.text}>
-                                    <span className={styles.thinking}>One Moment, we are checking...</span>
+                                    <span className={styles.thinking}>One moment, we are checking....</span>
                                 </div>
                             </div>
                         </div>
