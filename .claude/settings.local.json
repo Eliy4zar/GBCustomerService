@@ -53,7 +53,17 @@
       "Bash(git push:*)",
       "Bash(npm run dev:*)",
       "Bash(node --version:*)",
-      "Bash(npm --version:*)"
+      "Bash(npm --version:*)",
+      "Bash(node check_vehicle.js:*)",
+      "Bash(claude mcp list:*)",
+      "Bash(mkdir:*)",
+      "Bash(claude doctor)",
+      "mcp__mssql_prod__connect_database",
+      "mcp__mssql_prod__execute_query",
+      "mcp__mssql_prod_gbmxd01__connect_database",
+      "Bash(node diagnose_sync.js:*)",
+      "mcp__mssql_prod__describe_table",
+      "Bash(ls:*)"
     ],
     "deny": [],
     "ask": []
