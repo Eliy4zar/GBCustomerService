@@ -272,6 +272,9 @@ print(f"jobplan records: {jobplan.count()}")
 pmmeter = spark.sql("SELECT * FROM pmmeter")
 print(f"pmmeter records: {pmmeter.count()}")
 
+pluspcustomer = spark.sql("SELECT * FROM pluspcustomer")
+print(f"pluspcustomer records: {pluspcustomer.count()}")
+
 # NOTE: GB_FaultCode table is NOT needed - the "REPLACE BATTERY" text is in gb_kardex.description
 # gb_kardex.description contains the actual repair actions (e.g., "REPLACE BATTERY", "STARTED ENGINE")
 # This field is joined below and aliased as GK_DESCRIPTION for battery replacement detection
@@ -323,6 +326,11 @@ df_customer_service = (
         pmmeter.alias("PMM"),
         (F.col("PM.pmnum") == F.col("PMM.pmnum")) &
         (F.col("PM.siteid") == F.col("PMM.siteid")),
+        "left"
+    )
+    .join(
+        pluspcustomer.alias("PC"),
+        F.col("A.pluspcustomer") == F.col("PC.customer"),
         "left"
     )
     .select(
@@ -380,7 +388,10 @@ df_customer_service = (
         # GK_DESCRIPTION: From gb_kardex.description - contains actual repair actions
         # e.g., "REPLACE BATTERY", "STARTED ENGINE - CHECK CHARGING OK"
         # This is the field where battery replacements are recorded
-        F.col("GK.gk_description_raw").alias("GK_DESCRIPTION")
+        F.col("GK.gk_description_raw").alias("GK_DESCRIPTION"),
+        # Customer Code and Name from pluspcustomer table
+        F.col("A.pluspcustomer").alias("CUSTOMER"),
+        F.col("PC.name").alias("NAME")
     )
 )
 
@@ -441,6 +452,18 @@ try:
             ALTER TABLE dbo.GBCustomerService ADD GK_DESCRIPTION NVARCHAR(MAX) NULL;
             PRINT 'Added GK_DESCRIPTION column to GBCustomerService';
         END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND name = 'CUSTOMER')
+        BEGIN
+            ALTER TABLE dbo.GBCustomerService ADD CUSTOMER NVARCHAR(50) NULL;
+            PRINT 'Added CUSTOMER column to GBCustomerService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND name = 'NAME')
+        BEGIN
+            ALTER TABLE dbo.GBCustomerService ADD NAME NVARCHAR(255) NULL;
+            PRINT 'Added NAME column to GBCustomerService';
+        END
     END
 
     -- 2. Update Staging Table Schema (Only if it exists)
@@ -462,6 +485,18 @@ try:
         BEGIN
             ALTER TABLE dbo.staging_GBCustomerService ADD GK_DESCRIPTION NVARCHAR(MAX) NULL;
             PRINT 'Added GK_DESCRIPTION column to staging_GBCustomerService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND name = 'CUSTOMER')
+        BEGIN
+            ALTER TABLE dbo.staging_GBCustomerService ADD CUSTOMER NVARCHAR(50) NULL;
+            PRINT 'Added CUSTOMER column to staging_GBCustomerService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND name = 'NAME')
+        BEGIN
+            ALTER TABLE dbo.staging_GBCustomerService ADD NAME NVARCHAR(255) NULL;
+            PRINT 'Added NAME column to staging_GBCustomerService';
         END
     END
     """
@@ -581,7 +616,8 @@ columns_needed = """
     WOTARSTARTDATE, LASTWOMILEAGE, CHANGEDATE, GB_WARRANTYENDDATE,
     GBEXTDWARENDDATE, GB_SERVICEPKGCOUNT, PMCOUNTER, DESCRIPTION,
     GB_LOCATION, INSTALLDATE, METER_FREQUENCY, FREQUENCY, PMNEXTDUEDATE,
-    NATUREOFCOMPLAINT, WO_DESCRIPTION, PMNUM, GB_SERVICEPKGTYPE, GK_DESCRIPTION
+    NATUREOFCOMPLAINT, WO_DESCRIPTION, PMNUM, GB_SERVICEPKGTYPE, GK_DESCRIPTION,
+    CUSTOMER, NAME
 """
 
 df_full_customer_service = (
@@ -788,7 +824,9 @@ df_service_info = (
         F.col("METER_FREQUENCY"),
         F.col("FREQUENCY"),
         F.col("PMNUM").alias("ServicePackageId"),
-        F.col("GB_SERVICEPKGTYPE").alias("ServicePackageType")
+        F.col("GB_SERVICEPKGTYPE").alias("ServicePackageType"),
+        F.col("CUSTOMER"),
+        F.col("NAME")
     )
 )
 
@@ -990,7 +1028,10 @@ df_vehicle_service = (
         F.col("repairs.RecentRepairs"),
         # Battery replacement info
         F.coalesce(F.col("batt.BatteryReplaced"), F.lit("No")).alias("BatteryReplaced"),
-        F.col("batt.BatteryReplacementDate")
+        F.col("batt.BatteryReplacementDate"),
+        # Customer info
+        F.col("svc.CUSTOMER").alias("CUSTOMER"),
+        F.col("svc.NAME").alias("NAME")
     )
 )
 
@@ -1010,6 +1051,31 @@ print("=" * 60)
 
 target_table_vehicle = "dbo.GBVehicleNextService"
 vehicle_target_exists = table_exists("GBVehicleNextService")
+
+# =============================================================================
+# SCHEMA MIGRATION: Ensure CUSTOMER and NAME columns exist
+# =============================================================================
+try:
+    print("Checking if CUSTOMER/NAME columns exist in GBVehicleNextService...")
+    add_vehicle_columns_sql = """
+    IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'dbo.GBVehicleNextService') AND type = 'U')
+    BEGIN
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBVehicleNextService') AND name = 'CUSTOMER')
+        BEGIN
+            ALTER TABLE dbo.GBVehicleNextService ADD CUSTOMER NVARCHAR(50) NULL;
+            PRINT 'Added CUSTOMER column to GBVehicleNextService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBVehicleNextService') AND name = 'NAME')
+        BEGIN
+            ALTER TABLE dbo.GBVehicleNextService ADD NAME NVARCHAR(255) NULL;
+            PRINT 'Added NAME column to GBVehicleNextService';
+        END
+    END
+    """
+    execute_sql(add_vehicle_columns_sql)
+except Exception as e:
+    print(f"Warning: Could not check/update GBVehicleNextService schema: {str(e)}")
 
 try:
     # =================================================================

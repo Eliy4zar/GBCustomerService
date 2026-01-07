@@ -26,6 +26,9 @@ export interface VehicleInfo {
     // Battery replacement fields
     batteryReplaced: string;
     batteryReplacementDate: Date | null;
+    // Customer info fields
+    customerCode: string | null;
+    customerName: string | null;
 }
 
 export class VehicleService {
@@ -42,7 +45,7 @@ export class VehicleService {
           CAST(LASTWOMILEAGE AS DECIMAL(18,0)) as LastCompletedMileage
         FROM GBCustomerService WITH(NOLOCK)
         WHERE GB_ASSETREGISTRATIONNO = @regNo
-          AND WORKTYPE = 'SERVICE'
+          AND WORKTYPE IN ('SERVICE', 'ACCIDENT')
           AND STATUS = 'CLOSED'
           AND LASTWOMILEAGE IS NOT NULL
         ORDER BY WOCOMPLETEDDATE DESC
@@ -69,7 +72,9 @@ export class VehicleService {
         v.LastRepairDescription as lastRepairDescription,
         v.RecentRepairs as recentRepairs,
         v.BatteryReplaced as batteryReplaced,
-        v.BatteryReplacementDate as batteryReplacementDate
+        v.BatteryReplacementDate as batteryReplacementDate,
+        v.CUSTOMER as customerCode,
+        v.NAME as customerName
       FROM GBVehicleNextService v WITH(NOLOCK)
       LEFT JOIN LastCompletedService lcs ON lcs.GB_ASSETREGISTRATIONNO = v.Vehicle
       WHERE v.Vehicle = @regNo

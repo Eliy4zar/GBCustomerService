@@ -67,5 +67,10 @@
     ],
     "deny": [],
     "ask": []
-  }
+  },
+  "enabledMcpjsonServers": [
+    "mssql_prod",
+    "filesystem"
+  ],
+  "enableAllProjectMcpServers": true
 }

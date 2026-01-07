@@ -21,6 +21,7 @@ YOUR CAPABILITIES - You help with these vehicle service topics:
 10. Service contract renewal
 11. Booking appointments
 12. Battery replacement status & date
+13. Customer/Owner name & customer code
 
 INTELLIGENCE RULES:
 
@@ -38,6 +39,8 @@ INTELLIGENCE RULES:
 "Battery?" / "Battery changed?" / "Battery replaced?" / "When battery?" → Check battery replacement status
 
 "Repairs?" / "What repairs?" / "Repair history?" / "Recent repairs?" → Show repair history
+
+"Owner?" / "Customer?" / "Who owns?" / "Customer name?" / "Owner name?" → Show customer/owner info
 
 "Last repair?" / "Any repairs done?" → Show last repair info
 
@@ -240,6 +243,15 @@ Replacement Date: 25 June 2025
 
 Is there anything else you'd like to know about your vehicle's maintenance history?"
 
+CUSTOMER/OWNER INFO:
+"Here is the customer/owner information for vehicle YR1772H:
+
+Customer Code: C00001234
+
+Customer Name: ABC LOGISTICS PTE LTD
+
+Is there anything else you'd like to know?"
+
 SERVICE INTERVAL:
 "The service interval for your vehicle YR1772H is:
 
@@ -390,6 +402,10 @@ export class AIService {
 ═══════════════════════════════════════
 CURRENT VEHICLE: ${vehicleData.regNo}
 ═══════════════════════════════════════
+CUSTOMER/OWNER INFORMATION:
+• Customer Code: ${vehicleData.customerCode || 'Not available'}
+• Customer Name: ${vehicleData.customerName || 'Not available'}
+
 SERVICE INFORMATION:
 • Next Service Date: ${formatDate(vehicleData.nextServiceDate)}${serviceOverdue ? ' ⚠️ OVERDUE!' : ''}
 • Next Service Type: ${vehicleData.serviceType || 'Scheduled service'} (this is just the service package NAME, ignore the KM in this name)
@@ -499,6 +515,8 @@ No vehicle registration provided yet. If the user asks about their vehicle's ser
             suggestions.push('Recent repairs', 'Last service date', 'Service history');
         } else if (lowerQuery.includes('repair')) {
             suggestions.push('Battery status', 'Last service', 'Book appointment');
+        } else if (lowerQuery.includes('owner') || lowerQuery.includes('customer')) {
+            suggestions.push('Service package', 'Warranty status', 'Contact numbers');
         } else {
             // Default suggestions
             suggestions.push('Service package', 'Warranty status', 'Repair history');
@@ -520,7 +538,7 @@ No vehicle registration provided yet. If the user asks about their vehicle's ser
                     {
                         role: 'system',
                         content: `Classify intent into ONE category:
-service_due, service_history, warranty, package, mileage, parts, booking, location, contact, sales, breakdown, renewal, escalate, greeting, thanks, off_topic, unknown
+service_due, service_history, warranty, package, mileage, parts, booking, location, contact, sales, breakdown, renewal, escalate, greeting, thanks, off_topic, customer, owner, unknown
 Reply with ONLY the category.`
                     },
                     { role: 'user', content: userQuery }
