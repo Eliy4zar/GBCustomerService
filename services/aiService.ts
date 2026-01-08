@@ -250,6 +250,8 @@ Customer Code: C00001234
 
 Customer Name: ABC LOGISTICS PTE LTD
 
+Payment Term: CREDIT
+
 Is there anything else you'd like to know?"
 
 SERVICE INTERVAL:
@@ -405,6 +407,7 @@ CURRENT VEHICLE: ${vehicleData.regNo}
 CUSTOMER/OWNER INFORMATION:
 • Customer Code: ${vehicleData.customerCode || 'Not available'}
 • Customer Name: ${vehicleData.customerName || 'Not available'}
+• Payment Term: ${vehicleData.paymentTerm || 'Not available'}
 
 SERVICE INFORMATION:
 • Next Service Date: ${formatDate(vehicleData.nextServiceDate)}${serviceOverdue ? ' ⚠️ OVERDUE!' : ''}

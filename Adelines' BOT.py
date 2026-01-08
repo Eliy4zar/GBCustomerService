@@ -275,6 +275,9 @@ print(f"pmmeter records: {pmmeter.count()}")
 pluspcustomer = spark.sql("SELECT * FROM pluspcustomer")
 print(f"pluspcustomer records: {pluspcustomer.count()}")
 
+gb_creditlimits = spark.sql("SELECT * FROM gb_creditlimits")
+print(f"gb_creditlimits records: {gb_creditlimits.count()}")
+
 # NOTE: GB_FaultCode table is NOT needed - the "REPLACE BATTERY" text is in gb_kardex.description
 # gb_kardex.description contains the actual repair actions (e.g., "REPLACE BATTERY", "STARTED ENGINE")
 # This field is joined below and aliased as GK_DESCRIPTION for battery replacement detection
@@ -331,6 +334,12 @@ df_customer_service = (
     .join(
         pluspcustomer.alias("PC"),
         F.col("A.pluspcustomer") == F.col("PC.customer"),
+        "left"
+    )
+    .join(
+        gb_creditlimits.alias("CL"),
+        (F.col("A.pluspcustomer") == F.col("CL.customer")) &
+        (F.col("WO.siteid") == F.col("CL.siteid")),
         "left"
     )
     .select(
@@ -391,7 +400,9 @@ df_customer_service = (
         F.col("GK.gk_description_raw").alias("GK_DESCRIPTION"),
         # Customer Code and Name from pluspcustomer table
         F.col("A.pluspcustomer").alias("CUSTOMER"),
-        F.col("PC.name").alias("NAME")
+        F.col("PC.name").alias("NAME"),
+        # Payment term (CASH/CREDIT) from gb_creditlimits table
+        F.col("CL.gb_payterm").alias("PAYTERM")
     )
 )
 
@@ -464,6 +475,12 @@ try:
             ALTER TABLE dbo.GBCustomerService ADD NAME NVARCHAR(255) NULL;
             PRINT 'Added NAME column to GBCustomerService';
         END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND name = 'PAYTERM')
+        BEGIN
+            ALTER TABLE dbo.GBCustomerService ADD PAYTERM NVARCHAR(50) NULL;
+            PRINT 'Added PAYTERM column to GBCustomerService';
+        END
     END
 
     -- 2. Update Staging Table Schema (Only if it exists)
@@ -498,6 +515,12 @@ try:
             ALTER TABLE dbo.staging_GBCustomerService ADD NAME NVARCHAR(255) NULL;
             PRINT 'Added NAME column to staging_GBCustomerService';
         END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND name = 'PAYTERM')
+        BEGIN
+            ALTER TABLE dbo.staging_GBCustomerService ADD PAYTERM NVARCHAR(50) NULL;
+            PRINT 'Added PAYTERM column to staging_GBCustomerService';
+        END
     END
     """
     execute_sql(add_column_sql)
@@ -528,7 +551,7 @@ try:
             "ASSETNUM", "WOCOMPLETEDDATE", "WO_DESCRIPTION", "NATUREOFCOMPLAINT", "STATUS",
             "WOMILEAGE", "LASTWOMILEAGE", "GB_CUSTOMERAGREEMENT", "GB_SALESMANCODE", "ENDDATE",
             "INSTALLDATE", "LASTSERVICEDATE", "UNIT_FREQUENCY", "METER_FREQUENCY", "CHANGEDATE",
-            "LASTSTARTDATE", "PMNUM", "GB_SERVICEPKGTYPE", "GK_DESCRIPTION"
+            "LASTSTARTDATE", "PMNUM", "GB_SERVICEPKGTYPE", "GK_DESCRIPTION", "CUSTOMER", "NAME", "PAYTERM"
         ).write.format("jdbc")
             .option("url", jdbc_url)
             .option("dbtable", target_table)
@@ -617,7 +640,7 @@ columns_needed = """
     GBEXTDWARENDDATE, GB_SERVICEPKGCOUNT, PMCOUNTER, DESCRIPTION,
     GB_LOCATION, INSTALLDATE, METER_FREQUENCY, FREQUENCY, PMNEXTDUEDATE,
     NATUREOFCOMPLAINT, WO_DESCRIPTION, PMNUM, GB_SERVICEPKGTYPE, GK_DESCRIPTION,
-    CUSTOMER, NAME
+    CUSTOMER, NAME, PAYTERM
 """
 
 df_full_customer_service = (
@@ -826,7 +849,8 @@ df_service_info = (
         F.col("PMNUM").alias("ServicePackageId"),
         F.col("GB_SERVICEPKGTYPE").alias("ServicePackageType"),
         F.col("CUSTOMER"),
-        F.col("NAME")
+        F.col("NAME"),
+        F.col("PAYTERM")
     )
 )
 
@@ -1031,7 +1055,8 @@ df_vehicle_service = (
         F.col("batt.BatteryReplacementDate"),
         # Customer info
         F.col("svc.CUSTOMER").alias("CUSTOMER"),
-        F.col("svc.NAME").alias("NAME")
+        F.col("svc.NAME").alias("NAME"),
+        F.col("svc.PAYTERM").alias("PAYTERM")
     )
 )
 
@@ -1070,6 +1095,12 @@ try:
         BEGIN
             ALTER TABLE dbo.GBVehicleNextService ADD NAME NVARCHAR(255) NULL;
             PRINT 'Added NAME column to GBVehicleNextService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBVehicleNextService') AND name = 'PAYTERM')
+        BEGIN
+            ALTER TABLE dbo.GBVehicleNextService ADD PAYTERM NVARCHAR(50) NULL;
+            PRINT 'Added PAYTERM column to GBVehicleNextService';
         END
     END
     """

@@ -29,6 +29,7 @@ export interface VehicleInfo {
     // Customer info fields
     customerCode: string | null;
     customerName: string | null;
+    paymentTerm: string | null;
 }
 
 export class VehicleService {
@@ -74,7 +75,8 @@ export class VehicleService {
         v.BatteryReplaced as batteryReplaced,
         v.BatteryReplacementDate as batteryReplacementDate,
         v.CUSTOMER as customerCode,
-        v.NAME as customerName
+        v.NAME as customerName,
+        v.PAYTERM as paymentTerm
       FROM GBVehicleNextService v WITH(NOLOCK)
       LEFT JOIN LastCompletedService lcs ON lcs.GB_ASSETREGISTRATIONNO = v.Vehicle
       WHERE v.Vehicle = @regNo
