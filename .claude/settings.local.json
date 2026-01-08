@@ -63,14 +63,16 @@
       "mcp__mssql_prod_gbmxd01__connect_database",
       "Bash(node diagnose_sync.js:*)",
       "mcp__mssql_prod__describe_table",
-      "Bash(ls:*)"
+      "Bash(ls:*)",
+      "mcp__filesystem__read_multiple_files",
+      "Bash(pip3 install:*)"
     ],
     "deny": [],
     "ask": []
   },
+  "enableAllProjectMcpServers": true,
   "enabledMcpjsonServers": [
     "mssql_prod",
     "filesystem"
-  ],
-  "enableAllProjectMcpServers": true
+  ]
 }

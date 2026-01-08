@@ -275,8 +275,24 @@ print(f"pmmeter records: {pmmeter.count()}")
 pluspcustomer = spark.sql("SELECT * FROM pluspcustomer")
 print(f"pluspcustomer records: {pluspcustomer.count()}")
 
-gb_creditlimits = spark.sql("SELECT * FROM gb_creditlimits")
-print(f"gb_creditlimits records: {gb_creditlimits.count()}")
+# Load gb_creditlimits if available (for PAYTERM - CASH/CREDIT)
+# This table may not be in the Lakehouse yet - handle gracefully
+try:
+    gb_creditlimits = spark.sql("SELECT * FROM gb_creditlimits")
+    print(f"gb_creditlimits records: {gb_creditlimits.count()}")
+    gb_creditlimits_available = True
+except Exception as e:
+    print(f"WARNING: gb_creditlimits table not available in Lakehouse: {str(e)}")
+    print("PAYTERM field will be NULL. To enable, add gb_creditlimits to your Lakehouse sync.")
+    # Create empty DataFrame with expected schema for left join to work
+    from pyspark.sql.types import StructType, StructField, StringType
+    empty_schema = StructType([
+        StructField("customer", StringType(), True),
+        StructField("siteid", StringType(), True),
+        StructField("gb_payterm", StringType(), True)
+    ])
+    gb_creditlimits = spark.createDataFrame([], empty_schema)
+    gb_creditlimits_available = False
 
 # NOTE: GB_FaultCode table is NOT needed - the "REPLACE BATTERY" text is in gb_kardex.description
 # gb_kardex.description contains the actual repair actions (e.g., "REPLACE BATTERY", "STARTED ENGINE")
@@ -333,13 +349,14 @@ df_customer_service = (
     )
     .join(
         pluspcustomer.alias("PC"),
-        F.col("A.pluspcustomer") == F.col("PC.customer"),
+        F.col("WO.pluspcustomer") == F.col("PC.customer"),
         "left"
     )
     .join(
         gb_creditlimits.alias("CL"),
-        (F.col("A.pluspcustomer") == F.col("CL.customer")) &
-        (F.col("WO.siteid") == F.col("CL.siteid")),
+        (F.col("WO.pluspcustomer") == F.col("CL.customer")) &
+        (F.col("WO.siteid") == F.col("CL.siteid")) &
+        (F.col("WO.gb_department") == F.col("CL.dept")),
         "left"
     )
     .select(
@@ -398,8 +415,8 @@ df_customer_service = (
         # e.g., "REPLACE BATTERY", "STARTED ENGINE - CHECK CHARGING OK"
         # This is the field where battery replacements are recorded
         F.col("GK.gk_description_raw").alias("GK_DESCRIPTION"),
-        # Customer Code and Name from pluspcustomer table
-        F.col("A.pluspcustomer").alias("CUSTOMER"),
+        # Customer Code and Name from workorder (better coverage than asset)
+        F.col("WO.pluspcustomer").alias("CUSTOMER"),
         F.col("PC.name").alias("NAME"),
         # Payment term (CASH/CREDIT) from gb_creditlimits table
         F.col("CL.gb_payterm").alias("PAYTERM")
