@@ -30,6 +30,8 @@ export interface VehicleInfo {
     customerCode: string | null;
     customerName: string | null;
     paymentTerm: string | null;
+    // Warranty and term information from internal remarks
+    internalRemarks: string | null;
 }
 
 export class VehicleService {
@@ -76,7 +78,8 @@ export class VehicleService {
         v.BatteryReplacementDate as batteryReplacementDate,
         v.CUSTOMER as customerCode,
         v.NAME as customerName,
-        v.PAYTERM as paymentTerm
+        v.PAYTERM as paymentTerm,
+        v.GB_INTERNALREMARKS as internalRemarks
       FROM GBVehicleNextService v WITH(NOLOCK)
       LEFT JOIN LastCompletedService lcs ON lcs.GB_ASSETREGISTRATIONNO = v.Vehicle
       WHERE v.Vehicle = @regNo

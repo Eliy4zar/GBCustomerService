@@ -257,7 +257,12 @@ gb_kardex = spark.sql("""
 """)
 print(f"GB_KARDEX records: {gb_kardex.count()}")
 
-asset = spark.sql("SELECT * FROM asset")
+# Load asset table - include GB_INTERNALREMARKS for warranty/term information
+asset = spark.sql("""
+    SELECT *, 
+           GB_INTERNALREMARKS as INTERNALREMARKS
+    FROM asset
+""")
 print(f"asset records: {asset.count()}")
 
 pm = spark.sql("SELECT * FROM pm")
@@ -419,7 +424,9 @@ df_customer_service = (
         F.col("WO.pluspcustomer").alias("CUSTOMER"),
         F.col("PC.name").alias("NAME"),
         # Payment term (CASH/CREDIT) from gb_creditlimits table
-        F.col("CL.gb_payterm").alias("PAYTERM")
+        F.col("CL.gb_payterm").alias("PAYTERM"),
+        # Internal remarks containing warranty/term information
+        F.col("A.INTERNALREMARKS").alias("GB_INTERNALREMARKS")
     )
 )
 
@@ -498,6 +505,12 @@ try:
             ALTER TABLE dbo.GBCustomerService ADD PAYTERM NVARCHAR(50) NULL;
             PRINT 'Added PAYTERM column to GBCustomerService';
         END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND name = 'GB_INTERNALREMARKS')
+        BEGIN
+            ALTER TABLE dbo.GBCustomerService ADD GB_INTERNALREMARKS NVARCHAR(MAX) NULL;
+            PRINT 'Added GB_INTERNALREMARKS column to GBCustomerService';
+        END
     END
 
     -- 2. Update Staging Table Schema (Only if it exists)
@@ -538,6 +551,12 @@ try:
             ALTER TABLE dbo.staging_GBCustomerService ADD PAYTERM NVARCHAR(50) NULL;
             PRINT 'Added PAYTERM column to staging_GBCustomerService';
         END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND name = 'GB_INTERNALREMARKS')
+        BEGIN
+            ALTER TABLE dbo.staging_GBCustomerService ADD GB_INTERNALREMARKS NVARCHAR(MAX) NULL;
+            PRINT 'Added GB_INTERNALREMARKS column to staging_GBCustomerService';
+        END
     END
     """
     execute_sql(add_column_sql)
@@ -568,7 +587,7 @@ try:
             "ASSETNUM", "WOCOMPLETEDDATE", "WO_DESCRIPTION", "NATUREOFCOMPLAINT", "STATUS",
             "WOMILEAGE", "LASTWOMILEAGE", "GB_CUSTOMERAGREEMENT", "GB_SALESMANCODE", "ENDDATE",
             "INSTALLDATE", "LASTSERVICEDATE", "UNIT_FREQUENCY", "METER_FREQUENCY", "CHANGEDATE",
-            "LASTSTARTDATE", "PMNUM", "GB_SERVICEPKGTYPE", "GK_DESCRIPTION", "CUSTOMER", "NAME", "PAYTERM"
+            "LASTSTARTDATE", "PMNUM", "GB_SERVICEPKGTYPE", "GK_DESCRIPTION", "CUSTOMER", "NAME", "PAYTERM", "GB_INTERNALREMARKS"
         ).write.format("jdbc")
             .option("url", jdbc_url)
             .option("dbtable", target_table)
@@ -657,7 +676,7 @@ columns_needed = """
     GBEXTDWARENDDATE, GB_SERVICEPKGCOUNT, PMCOUNTER, DESCRIPTION,
     GB_LOCATION, INSTALLDATE, METER_FREQUENCY, FREQUENCY, PMNEXTDUEDATE,
     NATUREOFCOMPLAINT, WO_DESCRIPTION, PMNUM, GB_SERVICEPKGTYPE, GK_DESCRIPTION,
-    CUSTOMER, NAME, PAYTERM
+    CUSTOMER, NAME, PAYTERM, GB_INTERNALREMARKS
 """
 
 df_full_customer_service = (
@@ -867,7 +886,8 @@ df_service_info = (
         F.col("GB_SERVICEPKGTYPE").alias("ServicePackageType"),
         F.col("CUSTOMER"),
         F.col("NAME"),
-        F.col("PAYTERM")
+        F.col("PAYTERM"),
+        F.col("GB_INTERNALREMARKS").alias("InternalRemarks")
     )
 )
 
@@ -1073,7 +1093,9 @@ df_vehicle_service = (
         # Customer info
         F.col("svc.CUSTOMER").alias("CUSTOMER"),
         F.col("svc.NAME").alias("NAME"),
-        F.col("svc.PAYTERM").alias("PAYTERM")
+        F.col("svc.PAYTERM").alias("PAYTERM"),
+        # Internal remarks containing warranty/term information
+        F.col("svc.InternalRemarks").alias("GB_INTERNALREMARKS")
     )
 )
 
@@ -1118,6 +1140,12 @@ try:
         BEGIN
             ALTER TABLE dbo.GBVehicleNextService ADD PAYTERM NVARCHAR(50) NULL;
             PRINT 'Added PAYTERM column to GBVehicleNextService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBVehicleNextService') AND name = 'GB_INTERNALREMARKS')
+        BEGIN
+            ALTER TABLE dbo.GBVehicleNextService ADD GB_INTERNALREMARKS NVARCHAR(MAX) NULL;
+            PRINT 'Added GB_INTERNALREMARKS column to GBVehicleNextService';
         END
     END
     """
