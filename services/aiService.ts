@@ -1,5 +1,5 @@
 import OpenAI from 'openai';
-import { VehicleInfo } from './vehicleService';
+import { VehicleInfo, AccidentWorkOrder } from './vehicleService';
 
 const openai = new OpenAI({
     apiKey: process.env.OPENAI_API_KEY,
@@ -23,6 +23,7 @@ YOUR CAPABILITIES - You help with these vehicle service topics:
 12. Battery replacement status & date
 13. Customer/Owner name & customer code
 14. WARRANTY & CONTRACT TERMS - What's covered, contract period, service frequency, inclusions/exclusions (from Internal Remarks field)
+15. ACCIDENT WORK ORDER HISTORY - Parts count per accident work order (e.g., "How many parts replaced in each accident work order?")
 
 INTELLIGENCE RULES:
 
@@ -46,6 +47,8 @@ INTELLIGENCE RULES:
 "Owner?" / "Customer?" / "Who owns?" / "Customer name?" / "Owner name?" → Show customer/owner info
 
 "Last repair?" / "Any repairs done?" → Show last repair info
+
+"Accident parts?" / "How many parts replaced?" / "Parts per accident?" / "Accident work orders?" / "Accident history?" → Show accident WO history with parts count
 
 3. HANDLE COMPOUND QUERIES: If user asks multiple things, answer ALL of them:
 "What's my mileage and warranty status?" → Answer both
@@ -246,6 +249,17 @@ Replacement Date: 25 June 2025
 
 Is there anything else you'd like to know about your vehicle's maintenance history?"
 
+ACCIDENT WORK ORDER HISTORY (parts per accident WO):
+"Here is the accident work order history for vehicle XE3268P:
+
+WO#1561870 (04/06/2024) - WS claim - 2 parts replaced
+
+WO#1639549 (04/12/2024) - TP claim - 0 parts replaced
+
+WO#1578107 (15/07/2024) - OD claim - 0 parts replaced
+
+Would you like more details about any specific accident repair?"
+
 CUSTOMER/OWNER INFO:
 "Here is the customer/owner information for vehicle YR1772H:
 
@@ -351,7 +365,8 @@ export class AIService {
     static async generateResponse(
         userQuery: string,
         vehicleData: VehicleInfo | null,
-        conversationHistory: ConversationMessage[] = []
+        conversationHistory: ConversationMessage[] = [],
+        accidentWorkOrders: AccidentWorkOrder[] = []
     ): Promise<AIResponse> {
         if (!this.isEnabled()) {
             throw new Error('OpenAI API key not configured');
@@ -462,6 +477,9 @@ REPAIR HISTORY:
 
 BATTERY STATUS:
 • Battery Replaced: ${batteryStatus}
+
+ACCIDENT WORK ORDER HISTORY (Parts Count):
+${this.formatAccidentHistory(accidentWorkOrders)}
 ═══════════════════════════════════════
 USE THIS DATA to answer questions about this vehicle. The user is asking about THIS vehicle.
 IMPORTANT: If last service date is "not recorded", tell the user the date is not available in the system but mention how many services have been completed.`;
@@ -558,6 +576,25 @@ No vehicle registration provided yet. If the user asks about their vehicle's ser
         }
 
         return suggestions.slice(0, 3); // Max 3 suggestions
+    }
+
+    // Format accident work order history for AI context
+    static formatAccidentHistory(accidentWorkOrders: AccidentWorkOrder[]): string {
+        if (!accidentWorkOrders || accidentWorkOrders.length === 0) {
+            return 'No accident work orders found for this vehicle.';
+        }
+
+        const formatDate = (date: Date | string | null | undefined) => {
+            if (!date) return 'N/A';
+            const d = new Date(date);
+            return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        };
+
+        return accidentWorkOrders.map(wo => {
+            const claimInfo = wo.claimType ? `${wo.claimType} claim` : 'Accident';
+            const partsText = wo.partsCount === 1 ? '1 part replaced' : `${wo.partsCount} parts replaced`;
+            return `• WO#${wo.workOrder} (${formatDate(wo.completedDate)}) - ${claimInfo} - ${partsText}`;
+        }).join('\n');
     }
 
     // Quick intent classification

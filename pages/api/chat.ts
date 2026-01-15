@@ -1,5 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { VehicleService } from '../../services/vehicleService';
+import { VehicleService, AccidentWorkOrder } from '../../services/vehicleService';
 import { AIService } from '../../services/aiService';
 import { DynamicQueryService } from '../../services/dynamicQueryService';
 import { CacheService } from '../../services/cacheService';
@@ -230,12 +230,16 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
 
     try {
         let vehicle = null;
+        let accidentWorkOrders: AccidentWorkOrder[] = [];
         if (vehicleReg) {
             console.log(`Searching for vehicle: ${vehicleReg} `);
             vehicle = await VehicleService.getVehicleDetails(vehicleReg);
             if (!vehicle) {
                 return res.status(200).json({ message: `I couldn't find vehicle ${vehicleReg} in our system. Please verify the registration number.` });
             }
+            // Fetch accident work orders for this vehicle
+            accidentWorkOrders = await VehicleService.getAccidentWorkOrders(vehicleReg);
+            console.log(`Found ${accidentWorkOrders.length} accident work orders for ${vehicleReg}`);
         }
 
         // ============ AI MODE ============
@@ -298,7 +302,7 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
                 }
 
                 // Standard/dynamic query - use AI response with vehicle data
-                const aiResponse = await AIService.generateResponse(query, vehicle, conversationHistory);
+                const aiResponse = await AIService.generateResponse(query, vehicle, conversationHistory, accidentWorkOrders);
                 const responseData = {
                     message: aiResponse.message,
                     vehicleReg: vehicle?.regNo,

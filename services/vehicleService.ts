@@ -1,6 +1,15 @@
 import { executeQuery } from '../lib/db';
 import sql from 'mssql';
 
+export interface AccidentWorkOrder {
+    workOrder: string;
+    completedDate: Date | null;
+    description: string | null;
+    nature: string | null;
+    partsCount: number;
+    claimType: string | null;  // OD (Own Damage), TP (Third Party), WS (Windscreen)
+}
+
 export interface VehicleInfo {
     regNo: string;
     nextServiceDate: Date;
@@ -172,4 +181,102 @@ WOCOMPLETEDDATE as date,
             { name: 'regNo', type: sql.VarChar, value: regNo }
         ]);
     }
+
+    /**
+     * Get accident work orders with parts count for a vehicle
+     * Queries GBCustomerService and joins with GBWorkOrderParts for parts count
+     */
+    static async getAccidentWorkOrders(regNo: string): Promise<AccidentWorkOrder[]> {
+        const query = `
+            SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+
+            SELECT TOP 10
+                cs.WONUM as workOrder,
+                cs.WOCOMPLETEDDATE as completedDate,
+                cs.WO_DESCRIPTION as description,
+                cs.NATUREOFCOMPLAINT as nature,
+                ISNULL(wp.PARTS_COUNT, 0) as partsCount
+            FROM GBCustomerService cs WITH(NOLOCK)
+            LEFT JOIN GBWorkOrderParts wp WITH(NOLOCK)
+                ON cs.WONUM = wp.WONUM
+            WHERE cs.GB_ASSETREGISTRATIONNO = @regNo
+              AND UPPER(cs.WORKTYPE) = 'ACCIDENT'
+              AND UPPER(cs.STATUS) = 'CLOSED'
+            ORDER BY cs.WOCOMPLETEDDATE DESC
+        `;
+
+        try {
+            const result = await executeQuery(query, [
+                { name: 'regNo', type: sql.NVarChar, value: regNo }
+            ]);
+
+            return result.map((row: any) => ({
+                workOrder: row.workOrder,
+                completedDate: row.completedDate,
+                description: row.description,
+                nature: row.nature,
+                partsCount: row.partsCount || 0,
+                claimType: extractClaimType(row.description)
+            }));
+        } catch (error: any) {
+            // If GBWorkOrderParts table doesn't exist yet, fallback to query without it
+            if (error.message?.includes('Invalid object name') && error.message?.includes('GBWorkOrderParts')) {
+                console.log('GBWorkOrderParts table not found, returning accident WOs without parts count');
+                return await this.getAccidentWorkOrdersWithoutParts(regNo);
+            }
+            console.error('Error fetching accident work orders:', error);
+            return [];
+        }
+    }
+
+    /**
+     * Fallback: Get accident work orders without parts count (when GBWorkOrderParts doesn't exist)
+     */
+    private static async getAccidentWorkOrdersWithoutParts(regNo: string): Promise<AccidentWorkOrder[]> {
+        const query = `
+            SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+
+            SELECT TOP 10
+                WONUM as workOrder,
+                WOCOMPLETEDDATE as completedDate,
+                WO_DESCRIPTION as description,
+                NATUREOFCOMPLAINT as nature
+            FROM GBCustomerService WITH(NOLOCK)
+            WHERE GB_ASSETREGISTRATIONNO = @regNo
+              AND UPPER(WORKTYPE) = 'ACCIDENT'
+              AND UPPER(STATUS) = 'CLOSED'
+            ORDER BY WOCOMPLETEDDATE DESC
+        `;
+
+        try {
+            const result = await executeQuery(query, [
+                { name: 'regNo', type: sql.NVarChar, value: regNo }
+            ]);
+
+            return result.map((row: any) => ({
+                workOrder: row.workOrder,
+                completedDate: row.completedDate,
+                description: row.description,
+                nature: row.nature,
+                partsCount: 0, // Parts count not available yet
+                claimType: extractClaimType(row.description)
+            }));
+        } catch (error) {
+            console.error('Error fetching accident work orders (fallback):', error);
+            return [];
+        }
+    }
+}
+
+/**
+ * Extract claim type from work order description
+ * OD = Own Damage, TP = Third Party, WS = Windscreen
+ */
+function extractClaimType(description: string | null): string | null {
+    if (!description) return null;
+    const upper = description.toUpperCase();
+    if (upper.includes('OD CLAIM') || upper.includes('OWN DAMAGE')) return 'OD';
+    if (upper.includes('TP CLAIM') || upper.includes('THIRD PARTY')) return 'TP';
+    if (upper.includes('WS CLAIM') || upper.includes('WINDSCREEN') || upper.includes('WINDSHIELD')) return 'WS';
+    return null;
 }

@@ -303,6 +303,27 @@ except Exception as e:
 # gb_kardex.description contains the actual repair actions (e.g., "REPLACE BATTERY", "STARTED ENGINE")
 # This field is joined below and aliased as GK_DESCRIPTION for battery replacement detection
 
+# =============================================================================
+# Load matusetrans for parts count per work order (for GBWorkOrderParts table)
+# =============================================================================
+try:
+    matusetrans = spark.sql("""
+        SELECT
+            refwo as WONUM,
+            COUNT(*) as PARTS_COUNT,
+            SUM(ABS(quantity)) as TOTAL_QTY
+        FROM matusetrans
+        WHERE UPPER(siteid) IN ('GBE', 'MV')
+        AND refwo IS NOT NULL
+        GROUP BY refwo
+    """)
+    print(f"matusetrans aggregated records: {matusetrans.count()}")
+    matusetrans_available = True
+except Exception as e:
+    print(f"WARNING: matusetrans table not available in Lakehouse: {str(e)}")
+    print("GBWorkOrderParts sync will be skipped.")
+    matusetrans_available = False
+
 
 # =============================================================================
 # STEP 2: Build GBCustomerService from joined tables
@@ -1187,10 +1208,78 @@ except Exception as e:
 
 
 # =============================================================================
-# STEP 6: Cleanup
+# STEP 6: Sync GBWorkOrderParts (Parts count per work order)
 # =============================================================================
 print("=" * 60)
-print("STEP 6: Cleanup staging tables")
+print("STEP 6: Syncing GBWorkOrderParts (Parts count per work order)")
+print("=" * 60)
+
+if matusetrans_available:
+    parts_sync_start = datetime.now()
+    target_table_parts = "dbo.GBWorkOrderParts"
+
+    try:
+        # Create table if not exists
+        create_parts_table_sql = """
+        IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'dbo.GBWorkOrderParts') AND type = 'U')
+        BEGIN
+            CREATE TABLE dbo.GBWorkOrderParts (
+                WONUM NVARCHAR(50) PRIMARY KEY,
+                PARTS_COUNT INT NOT NULL DEFAULT 0,
+                TOTAL_QTY DECIMAL(18,2) NULL,
+                LAST_UPDATED DATETIME2 DEFAULT GETUTCDATE()
+            );
+            CREATE INDEX IX_GBWorkOrderParts_PartsCount ON dbo.GBWorkOrderParts(PARTS_COUNT);
+            PRINT 'Created GBWorkOrderParts table';
+        END
+        """
+        execute_sql(create_parts_table_sql)
+
+        # Add LAST_UPDATED column with current timestamp
+        matusetrans_with_timestamp = matusetrans.withColumn(
+            "LAST_UPDATED",
+            F.current_timestamp()
+        )
+
+        parts_count = matusetrans_with_timestamp.count()
+        print(f"GBWorkOrderParts records to sync: {parts_count}")
+
+        # Truncate and reload (full refresh for this small table)
+        parts_exists = table_exists("GBWorkOrderParts")
+        if parts_exists:
+            print("Truncating existing GBWorkOrderParts table...")
+            execute_sql(f"TRUNCATE TABLE {target_table_parts}")
+
+        print(f"Inserting {parts_count} records...")
+        (
+            matusetrans_with_timestamp.write.format("jdbc")
+            .option("url", jdbc_url)
+            .option("dbtable", target_table_parts)
+            .options(**jdbc_props)
+            .option("batchsize", "10000")
+            .mode("append" if parts_exists else "overwrite")
+            .save()
+        )
+        print("GBWorkOrderParts sync completed!")
+
+        # Log successful sync
+        parts_sync_end = datetime.now()
+        log_sync("GBWorkOrderParts", "SUCCESS", parts_count, parts_sync_start, parts_sync_end)
+
+    except Exception as e:
+        parts_sync_end = datetime.now()
+        log_sync("GBWorkOrderParts", "FAILED", 0, parts_sync_start, parts_sync_end, str(e))
+        print(f"WARNING: GBWorkOrderParts sync failed: {str(e)}")
+        # Don't raise - allow pipeline to continue
+else:
+    print("Skipping GBWorkOrderParts sync (matusetrans not available)")
+
+
+# =============================================================================
+# STEP 7: Cleanup
+# =============================================================================
+print("=" * 60)
+print("STEP 7: Cleanup staging tables")
 print("=" * 60)
 
 cleanup_sql = """
@@ -1217,11 +1306,15 @@ print("=" * 60)
 print(f"Mode: {'FULL REFRESH (TRUNCATE + INSERT)' if is_full_refresh else 'INCREMENTAL (MERGE)'}")
 print(f"GBCustomerService records processed: {customer_service_count}")
 print(f"GBVehicleNextService records processed: {vehicle_service_count}")
+if matusetrans_available:
+    print(f"GBWorkOrderParts records processed: {parts_count if 'parts_count' in dir() else 'N/A'}")
+else:
+    print("GBWorkOrderParts: Skipped (matusetrans not available)")
 print(f"Sync logged to SyncLog table")
 print("=" * 60)
 
 # =============================================================================
-# STEP 7: Cleanup and Release Resources
+# STEP 8: Cleanup and Release Resources
 # =============================================================================
 print("Releasing Spark resources...")
 
