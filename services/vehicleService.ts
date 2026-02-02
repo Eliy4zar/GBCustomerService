@@ -23,6 +23,16 @@ export interface CSEVehicleSummary {
     servicePackageUsed: number;
     servicePackageRemaining: number;
     contractTerms: string | null;
+    contractEndDate: Date | null;
+    // Entitlement tracking
+    serviceEntitlement: number | null;
+    serviceUsed: number | null;
+    partsEntitlement: number | null;
+    partsConsumed: number | null;
+    // Previous agreement (after renewal)
+    prevAgreementNum: string | null;
+    prevContractEndDate: Date | null;
+    prevContractType: string | null;
     lastServiceDate: Date | null;
     lastServiceMileage: number | null;
     nextServiceDate: Date | null;
@@ -124,6 +134,17 @@ export interface VehicleInfo {
     paymentTerm: string | null;
     // Warranty and term information from internal remarks
     internalRemarks: string | null;
+    // Contract end date from PLUSPAGREEMENT
+    contractEndDate: Date | null;
+    // Entitlement information from CAENTITLE
+    serviceEntitlement: number | null;
+    serviceUsed: number | null;
+    partsEntitlement: number | null;
+    partsConsumed: number | null;
+    // Previous agreement (after renewal)
+    prevAgreementNum: string | null;
+    prevContractEndDate: Date | null;
+    prevContractType: string | null;
 }
 
 export class VehicleService {
@@ -171,7 +192,15 @@ export class VehicleService {
         v.CUSTOMER as customerCode,
         v.NAME as customerName,
         v.PAYTERM as paymentTerm,
-        v.GB_INTERNALREMARKS as internalRemarks
+        v.GB_INTERNALREMARKS as internalRemarks,
+        v.CONTRACT_ENDDATE as contractEndDate,
+        v.SERVICE_ENTITLEMENT as serviceEntitlement,
+        v.SERVICE_USED as serviceUsed,
+        v.PARTS_ENTITLEMENT as partsEntitlement,
+        v.PARTS_CONSUMED as partsConsumed,
+        v.PREV_AGREEMENT_NUM as prevAgreementNum,
+        v.PREV_CONTRACT_ENDDATE as prevContractEndDate,
+        v.PREV_CONTRACT_TYPE as prevContractType
       FROM GBVehicleNextService v WITH(NOLOCK)
       LEFT JOIN LastCompletedService lcs ON lcs.GB_ASSETREGISTRATIONNO = v.Vehicle
       WHERE v.Vehicle = @regNo
@@ -394,6 +423,14 @@ WOCOMPLETEDDATE as date,
             servicePackageUsed: vehicle.servicePackageUsed,
             servicePackageRemaining: vehicle.servicePackageRemaining,
             contractTerms,
+            contractEndDate: vehicle.contractEndDate,
+            serviceEntitlement: vehicle.serviceEntitlement,
+            serviceUsed: vehicle.serviceUsed,
+            partsEntitlement: vehicle.partsEntitlement,
+            partsConsumed: vehicle.partsConsumed,
+            prevAgreementNum: vehicle.prevAgreementNum,
+            prevContractEndDate: vehicle.prevContractEndDate,
+            prevContractType: vehicle.prevContractType,
             lastServiceDate: vehicle.lastServiceDate,
             lastServiceMileage: vehicle.lastMileage,
             nextServiceDate: vehicle.nextServiceDate,

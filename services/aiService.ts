@@ -645,7 +645,15 @@ WARRANTY:
 
 SERVICE CONTRACT:
 • Package: ${summary.servicePackageRemaining} of ${summary.servicePackageTotal} services remaining
+• Contract End Date: ${formatDate(summary.contractEndDate)}
+• Service Entitlement: ${summary.serviceUsed ?? 0} of ${summary.serviceEntitlement ?? 0} used
+• Parts Entitlement: ${summary.partsConsumed?.toFixed(0) ?? 0} of ${summary.partsEntitlement?.toFixed(0) ?? 0} consumed
 • Contract Terms: ${summary.contractTerms || 'Not available in system'}
+${summary.prevAgreementNum ? `
+PREVIOUS CONTRACT (After Renewal):
+• Previous Agreement: ${summary.prevAgreementNum}
+• Previous Contract Type: ${summary.prevContractType || 'N/A'}
+• Previous End Date: ${formatDate(summary.prevContractEndDate)}` : ''}
 
 COMPLIANCE STATUS:
 • Last Service: ${formatDate(summary.lastServiceDate)} at ${summary.lastServiceMileage?.toLocaleString() ?? 'N/A'} km
@@ -843,7 +851,15 @@ SERVICE INFORMATION:
 PACKAGE & WARRANTY:
 • Warranty: ${warrantyStatus}
 • Services Completed: ${servicesCompleted} of ${vehicleData.servicePackageTotal ?? 0} total (${vehicleData.servicePackageRemaining ?? 0} remaining)
-
+• Contract End Date: ${vehicleData.contractEndDate ? formatDate(vehicleData.contractEndDate) : 'N/A'}
+• Service Entitlement: ${vehicleData.serviceUsed ?? 0} of ${vehicleData.serviceEntitlement ?? 0} used
+• Parts Entitlement: ${vehicleData.partsConsumed?.toFixed(0) ?? 0} of ${vehicleData.partsEntitlement?.toFixed(0) ?? 0} consumed
+${vehicleData.prevAgreementNum ? `
+PREVIOUS CONTRACT (After Renewal):
+• Previous Agreement: ${vehicleData.prevAgreementNum}
+• Previous Contract Type: ${vehicleData.prevContractType || 'N/A'}
+• Previous End Date: ${vehicleData.prevContractEndDate ? formatDate(vehicleData.prevContractEndDate) : 'N/A'}
+` : ''}
 WARRANTY & CONTRACT TERMS (from Internal Remarks):
 ${vehicleData.internalRemarks || 'No additional warranty/term information available'}
 

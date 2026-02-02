@@ -290,6 +290,88 @@ print(f"pmmeter records: {pmmeter.count()}")
 pluspcustomer = spark.sql("SELECT * FROM pluspcustomer")
 print(f"pluspcustomer records: {pluspcustomer.count()}")
 
+# Load PLUSPAGREEMENT table for contract end dates
+# This table contains ENDDATE for service agreements
+try:
+    pluspagreement = spark.sql("""
+        SELECT
+            agreementnum,
+            siteid,
+            enddate as CONTRACT_ENDDATE,
+            startdate as CONTRACT_STARTDATE,
+            description as CONTRACT_DESCRIPTION,
+            status as CONTRACT_STATUS
+        FROM pluspagreement
+        WHERE UPPER(siteid) IN ('GBE', 'MV')
+    """)
+    print(f"pluspagreement records: {pluspagreement.count()}")
+    pluspagreement_available = True
+except Exception as e:
+    print(f"WARNING: pluspagreement table not available in Lakehouse: {str(e)}")
+    print("CONTRACT_ENDDATE field will be NULL. To enable, add pluspagreement to your Lakehouse sync.")
+    from pyspark.sql.types import StructType, StructField, StringType, DateType
+    empty_schema = StructType([
+        StructField("agreementnum", StringType(), True),
+        StructField("siteid", StringType(), True),
+        StructField("CONTRACT_ENDDATE", DateType(), True),
+        StructField("CONTRACT_STARTDATE", DateType(), True),
+        StructField("CONTRACT_DESCRIPTION", StringType(), True),
+        StructField("CONTRACT_STATUS", StringType(), True)
+    ])
+    pluspagreement = spark.createDataFrame([], empty_schema)
+    pluspagreement_available = False
+
+# Load CAENTITLE table for entitlement information (parts/service counts)
+# This table tracks service entitlements and parts consumption per agreement
+try:
+    caentitle = spark.sql("""
+        SELECT
+            agreementnum,
+            siteid,
+            entitlementid,
+            description as ENTITLE_DESCRIPTION,
+            entitletype,
+            maxuses as ENTITLE_MAXUSES,
+            currentuses as ENTITLE_CURRENTUSES,
+            maxqty as ENTITLE_MAXQTY,
+            currentqty as ENTITLE_CURRENTQTY,
+            status as ENTITLE_STATUS
+        FROM caentitle
+        WHERE UPPER(siteid) IN ('GBE', 'MV')
+    """)
+    print(f"caentitle records: {caentitle.count()}")
+    caentitle_available = True
+except Exception as e:
+    print(f"WARNING: caentitle table not available in Lakehouse: {str(e)}")
+    print("Entitlement fields will be NULL. To enable, add caentitle to your Lakehouse sync.")
+    from pyspark.sql.types import StructType, StructField, StringType, IntegerType, DecimalType
+    empty_schema = StructType([
+        StructField("agreementnum", StringType(), True),
+        StructField("siteid", StringType(), True),
+        StructField("entitlementid", StringType(), True),
+        StructField("ENTITLE_DESCRIPTION", StringType(), True),
+        StructField("entitletype", StringType(), True),
+        StructField("ENTITLE_MAXUSES", IntegerType(), True),
+        StructField("ENTITLE_CURRENTUSES", IntegerType(), True),
+        StructField("ENTITLE_MAXQTY", DecimalType(18, 2), True),
+        StructField("ENTITLE_CURRENTQTY", DecimalType(18, 2), True),
+        StructField("ENTITLE_STATUS", StringType(), True)
+    ])
+    caentitle = spark.createDataFrame([], empty_schema)
+    caentitle_available = False
+
+# Aggregate entitlements per agreement (sum of all entitlements)
+caentitle_agg = (
+    caentitle
+    .groupBy("agreementnum", "siteid")
+    .agg(
+        F.sum("ENTITLE_MAXUSES").alias("TOTAL_SERVICE_ENTITLEMENT"),
+        F.sum("ENTITLE_CURRENTUSES").alias("TOTAL_SERVICE_USED"),
+        F.sum("ENTITLE_MAXQTY").alias("TOTAL_PARTS_ENTITLEMENT"),
+        F.sum("ENTITLE_CURRENTQTY").alias("TOTAL_PARTS_CONSUMED")
+    )
+)
+
 # Load gb_creditlimits if available (for PAYTERM - CASH/CREDIT)
 # This table may not be in the Lakehouse yet - handle gracefully
 try:
@@ -395,6 +477,18 @@ df_customer_service = (
         (F.col("WO.gb_department") == F.col("CL.dept")),
         "left"
     )
+    .join(
+        pluspagreement.alias("PA"),
+        (F.col("A.gb_customeragreement") == F.col("PA.agreementnum")) &
+        (F.col("WO.siteid") == F.col("PA.siteid")),
+        "left"
+    )
+    .join(
+        caentitle_agg.alias("CE"),
+        (F.col("A.gb_customeragreement") == F.col("CE.agreementnum")) &
+        (F.col("WO.siteid") == F.col("CE.siteid")),
+        "left"
+    )
     .select(
         # =====================================================================
         # COLUMNS MATCHING TARGET TABLE dbo.GBCustomerService (32 columns)
@@ -424,8 +518,8 @@ df_customer_service = (
         F.col("GK.mileage").alias("LASTWOMILEAGE"),
         F.col("A.gb_customeragreement").alias("GB_CUSTOMERAGREEMENT"),
         F.col("WO.gb_salesmancode").alias("GB_SALESMANCODE"),
-        # ENDDATE - placeholder (update with correct source if needed)
-        F.lit(None).cast("date").alias("ENDDATE"),
+        # ENDDATE - Contract end date from PLUSPAGREEMENT table
+        F.col("PA.CONTRACT_ENDDATE").alias("ENDDATE"),
         F.col("A.installdate").alias("INSTALLDATE"),
         F.col("PM.laststartdate").alias("LASTSERVICEDATE"),
         F.col("PM.frequency").alias("UNIT_FREQUENCY"),
@@ -463,7 +557,16 @@ df_customer_service = (
         # Update this if different cost field is needed
         (F.coalesce(F.col("WO.actlabcost"), F.lit(0)) +
          F.coalesce(F.col("WO.actmatcost"), F.lit(0)) +
-         F.coalesce(F.col("WO.actservcost"), F.lit(0))).alias("TOTALAMOUNT")
+         F.coalesce(F.col("WO.actservcost"), F.lit(0))).alias("TOTALAMOUNT"),
+        # Entitlement fields from CAENTITLE (service counts and parts consumption)
+        F.col("CE.TOTAL_SERVICE_ENTITLEMENT").alias("SERVICE_ENTITLEMENT"),
+        F.col("CE.TOTAL_SERVICE_USED").alias("SERVICE_USED"),
+        F.col("CE.TOTAL_PARTS_ENTITLEMENT").alias("PARTS_ENTITLEMENT"),
+        F.col("CE.TOTAL_PARTS_CONSUMED").alias("PARTS_CONSUMED"),
+        # Previous agreement tracking (for renewals) - column doesn't exist, using nulls
+        F.lit(None).cast("string").alias("PREV_AGREEMENT_NUM"),
+        F.lit(None).cast("timestamp").alias("PREV_CONTRACT_ENDDATE"),
+        F.lit(None).cast("string").alias("PREV_CONTRACT_TYPE")
     )
 )
 
@@ -554,6 +657,48 @@ try:
             ALTER TABLE dbo.GBCustomerService ADD TOTALAMOUNT DECIMAL(18,2) NULL;
             PRINT 'Added TOTALAMOUNT column to GBCustomerService';
         END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND name = 'SERVICE_ENTITLEMENT')
+        BEGIN
+            ALTER TABLE dbo.GBCustomerService ADD SERVICE_ENTITLEMENT INT NULL;
+            PRINT 'Added SERVICE_ENTITLEMENT column to GBCustomerService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND name = 'SERVICE_USED')
+        BEGIN
+            ALTER TABLE dbo.GBCustomerService ADD SERVICE_USED INT NULL;
+            PRINT 'Added SERVICE_USED column to GBCustomerService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND name = 'PARTS_ENTITLEMENT')
+        BEGIN
+            ALTER TABLE dbo.GBCustomerService ADD PARTS_ENTITLEMENT DECIMAL(18,2) NULL;
+            PRINT 'Added PARTS_ENTITLEMENT column to GBCustomerService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND name = 'PARTS_CONSUMED')
+        BEGIN
+            ALTER TABLE dbo.GBCustomerService ADD PARTS_CONSUMED DECIMAL(18,2) NULL;
+            PRINT 'Added PARTS_CONSUMED column to GBCustomerService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND name = 'PREV_AGREEMENT_NUM')
+        BEGIN
+            ALTER TABLE dbo.GBCustomerService ADD PREV_AGREEMENT_NUM NVARCHAR(50) NULL;
+            PRINT 'Added PREV_AGREEMENT_NUM column to GBCustomerService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND name = 'PREV_CONTRACT_ENDDATE')
+        BEGIN
+            ALTER TABLE dbo.GBCustomerService ADD PREV_CONTRACT_ENDDATE DATE NULL;
+            PRINT 'Added PREV_CONTRACT_ENDDATE column to GBCustomerService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND name = 'PREV_CONTRACT_TYPE')
+        BEGIN
+            ALTER TABLE dbo.GBCustomerService ADD PREV_CONTRACT_TYPE NVARCHAR(255) NULL;
+            PRINT 'Added PREV_CONTRACT_TYPE column to GBCustomerService';
+        END
     END
 
     -- 2. Update Staging Table Schema (Only if it exists)
@@ -606,6 +751,48 @@ try:
             ALTER TABLE dbo.staging_GBCustomerService ADD TOTALAMOUNT DECIMAL(18,2) NULL;
             PRINT 'Added TOTALAMOUNT column to staging_GBCustomerService';
         END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND name = 'SERVICE_ENTITLEMENT')
+        BEGIN
+            ALTER TABLE dbo.staging_GBCustomerService ADD SERVICE_ENTITLEMENT INT NULL;
+            PRINT 'Added SERVICE_ENTITLEMENT column to staging_GBCustomerService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND name = 'SERVICE_USED')
+        BEGIN
+            ALTER TABLE dbo.staging_GBCustomerService ADD SERVICE_USED INT NULL;
+            PRINT 'Added SERVICE_USED column to staging_GBCustomerService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND name = 'PARTS_ENTITLEMENT')
+        BEGIN
+            ALTER TABLE dbo.staging_GBCustomerService ADD PARTS_ENTITLEMENT DECIMAL(18,2) NULL;
+            PRINT 'Added PARTS_ENTITLEMENT column to staging_GBCustomerService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND name = 'PARTS_CONSUMED')
+        BEGIN
+            ALTER TABLE dbo.staging_GBCustomerService ADD PARTS_CONSUMED DECIMAL(18,2) NULL;
+            PRINT 'Added PARTS_CONSUMED column to staging_GBCustomerService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND name = 'PREV_AGREEMENT_NUM')
+        BEGIN
+            ALTER TABLE dbo.staging_GBCustomerService ADD PREV_AGREEMENT_NUM NVARCHAR(50) NULL;
+            PRINT 'Added PREV_AGREEMENT_NUM column to staging_GBCustomerService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND name = 'PREV_CONTRACT_ENDDATE')
+        BEGIN
+            ALTER TABLE dbo.staging_GBCustomerService ADD PREV_CONTRACT_ENDDATE DATE NULL;
+            PRINT 'Added PREV_CONTRACT_ENDDATE column to staging_GBCustomerService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND name = 'PREV_CONTRACT_TYPE')
+        BEGIN
+            ALTER TABLE dbo.staging_GBCustomerService ADD PREV_CONTRACT_TYPE NVARCHAR(255) NULL;
+            PRINT 'Added PREV_CONTRACT_TYPE column to staging_GBCustomerService';
+        END
     END
     """
     execute_sql(add_column_sql)
@@ -636,7 +823,8 @@ try:
             "ASSETNUM", "WOCOMPLETEDDATE", "WO_DESCRIPTION", "NATUREOFCOMPLAINT", "STATUS",
             "WOMILEAGE", "LASTWOMILEAGE", "GB_CUSTOMERAGREEMENT", "GB_SALESMANCODE", "ENDDATE",
             "INSTALLDATE", "LASTSERVICEDATE", "UNIT_FREQUENCY", "METER_FREQUENCY", "CHANGEDATE",
-            "LASTSTARTDATE", "PMNUM", "GB_SERVICEPKGTYPE", "GK_DESCRIPTION", "CUSTOMER", "NAME", "PAYTERM", "GB_INTERNALREMARKS", "TOTALAMOUNT"
+            "LASTSTARTDATE", "PMNUM", "GB_SERVICEPKGTYPE", "GK_DESCRIPTION", "CUSTOMER", "NAME", "PAYTERM", "GB_INTERNALREMARKS", "TOTALAMOUNT",
+            "SERVICE_ENTITLEMENT", "SERVICE_USED", "PARTS_ENTITLEMENT", "PARTS_CONSUMED", "PREV_AGREEMENT_NUM", "PREV_CONTRACT_ENDDATE", "PREV_CONTRACT_TYPE"
         ).write.format("jdbc")
             .option("url", jdbc_url)
             .option("dbtable", target_table)
@@ -725,7 +913,9 @@ columns_needed = """
     GBEXTDWARENDDATE, GB_SERVICEPKGCOUNT, PMCOUNTER, DESCRIPTION,
     GB_LOCATION, INSTALLDATE, METER_FREQUENCY, FREQUENCY, PMNEXTDUEDATE,
     NATUREOFCOMPLAINT, WO_DESCRIPTION, PMNUM, GB_SERVICEPKGTYPE, GK_DESCRIPTION,
-    CUSTOMER, NAME, PAYTERM, GB_INTERNALREMARKS, TOTALAMOUNT
+    CUSTOMER, NAME, PAYTERM, GB_INTERNALREMARKS, TOTALAMOUNT, ENDDATE,
+    SERVICE_ENTITLEMENT, SERVICE_USED, PARTS_ENTITLEMENT, PARTS_CONSUMED,
+    PREV_AGREEMENT_NUM, PREV_CONTRACT_ENDDATE, PREV_CONTRACT_TYPE
 """
 
 df_full_customer_service = (
@@ -936,7 +1126,17 @@ df_service_info = (
         F.col("CUSTOMER"),
         F.col("NAME"),
         F.col("PAYTERM"),
-        F.col("GB_INTERNALREMARKS").alias("InternalRemarks")
+        F.col("GB_INTERNALREMARKS").alias("InternalRemarks"),
+        F.col("ENDDATE").alias("ContractEndDate"),
+        # Entitlement fields
+        F.col("SERVICE_ENTITLEMENT"),
+        F.col("SERVICE_USED"),
+        F.col("PARTS_ENTITLEMENT"),
+        F.col("PARTS_CONSUMED"),
+        # Previous agreement fields
+        F.col("PREV_AGREEMENT_NUM"),
+        F.col("PREV_CONTRACT_ENDDATE"),
+        F.col("PREV_CONTRACT_TYPE")
     )
 )
 
@@ -1144,7 +1344,18 @@ df_vehicle_service = (
         F.col("svc.NAME").alias("NAME"),
         F.col("svc.PAYTERM").alias("PAYTERM"),
         # Internal remarks containing warranty/term information
-        F.col("svc.InternalRemarks").alias("GB_INTERNALREMARKS")
+        F.col("svc.InternalRemarks").alias("GB_INTERNALREMARKS"),
+        # Contract end date from PLUSPAGREEMENT
+        F.col("svc.ContractEndDate").alias("CONTRACT_ENDDATE"),
+        # Entitlement information from CAENTITLE
+        F.col("svc.SERVICE_ENTITLEMENT"),
+        F.col("svc.SERVICE_USED"),
+        F.col("svc.PARTS_ENTITLEMENT"),
+        F.col("svc.PARTS_CONSUMED"),
+        # Previous agreement (after renewal)
+        F.col("svc.PREV_AGREEMENT_NUM"),
+        F.col("svc.PREV_CONTRACT_ENDDATE"),
+        F.col("svc.PREV_CONTRACT_TYPE")
     )
 )
 
@@ -1195,6 +1406,54 @@ try:
         BEGIN
             ALTER TABLE dbo.GBVehicleNextService ADD GB_INTERNALREMARKS NVARCHAR(MAX) NULL;
             PRINT 'Added GB_INTERNALREMARKS column to GBVehicleNextService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBVehicleNextService') AND name = 'CONTRACT_ENDDATE')
+        BEGIN
+            ALTER TABLE dbo.GBVehicleNextService ADD CONTRACT_ENDDATE DATE NULL;
+            PRINT 'Added CONTRACT_ENDDATE column to GBVehicleNextService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBVehicleNextService') AND name = 'SERVICE_ENTITLEMENT')
+        BEGIN
+            ALTER TABLE dbo.GBVehicleNextService ADD SERVICE_ENTITLEMENT INT NULL;
+            PRINT 'Added SERVICE_ENTITLEMENT column to GBVehicleNextService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBVehicleNextService') AND name = 'SERVICE_USED')
+        BEGIN
+            ALTER TABLE dbo.GBVehicleNextService ADD SERVICE_USED INT NULL;
+            PRINT 'Added SERVICE_USED column to GBVehicleNextService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBVehicleNextService') AND name = 'PARTS_ENTITLEMENT')
+        BEGIN
+            ALTER TABLE dbo.GBVehicleNextService ADD PARTS_ENTITLEMENT DECIMAL(18,2) NULL;
+            PRINT 'Added PARTS_ENTITLEMENT column to GBVehicleNextService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBVehicleNextService') AND name = 'PARTS_CONSUMED')
+        BEGIN
+            ALTER TABLE dbo.GBVehicleNextService ADD PARTS_CONSUMED DECIMAL(18,2) NULL;
+            PRINT 'Added PARTS_CONSUMED column to GBVehicleNextService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBVehicleNextService') AND name = 'PREV_AGREEMENT_NUM')
+        BEGIN
+            ALTER TABLE dbo.GBVehicleNextService ADD PREV_AGREEMENT_NUM NVARCHAR(50) NULL;
+            PRINT 'Added PREV_AGREEMENT_NUM column to GBVehicleNextService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBVehicleNextService') AND name = 'PREV_CONTRACT_ENDDATE')
+        BEGIN
+            ALTER TABLE dbo.GBVehicleNextService ADD PREV_CONTRACT_ENDDATE DATE NULL;
+            PRINT 'Added PREV_CONTRACT_ENDDATE column to GBVehicleNextService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBVehicleNextService') AND name = 'PREV_CONTRACT_TYPE')
+        BEGIN
+            ALTER TABLE dbo.GBVehicleNextService ADD PREV_CONTRACT_TYPE NVARCHAR(255) NULL;
+            PRINT 'Added PREV_CONTRACT_TYPE column to GBVehicleNextService';
         END
     END
     """

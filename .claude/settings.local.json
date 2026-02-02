@@ -65,7 +65,8 @@
       "mcp__mssql_prod__describe_table",
       "Bash(ls:*)",
       "mcp__filesystem__read_multiple_files",
-      "Bash(pip3 install:*)"
+      "Bash(pip3 install:*)",
+      "Bash(git show:*)"
     ],
     "deny": [],
     "ask": []
