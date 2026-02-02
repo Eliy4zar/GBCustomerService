@@ -1,5 +1,29 @@
 import OpenAI from 'openai';
-import { VehicleInfo, AccidentWorkOrder } from './vehicleService';
+import {
+    VehicleInfo,
+    AccidentWorkOrder,
+    CSEVehicleSummary,
+    ComplianceReport,
+    ComplaintRecord,
+    OutstandingJob,
+    CustomerSummary,
+    FleetVehicle,
+    RenewalScore
+} from './vehicleService';
+
+// Mode types for different interaction contexts
+export type ChatMode = 'default' | 'cse' | 'sse';
+
+// Additional context for CSE/SSE modes
+export interface ModeContext {
+    cseSummary?: CSEVehicleSummary;
+    compliance?: ComplianceReport;
+    complaints?: ComplaintRecord[];
+    outstandingJobs?: OutstandingJob[];
+    customerSummary?: CustomerSummary;
+    fleetVehicles?: FleetVehicle[];
+    renewalScore?: RenewalScore;
+}
 
 const openai = new OpenAI({
     apiKey: process.env.OPENAI_API_KEY,
@@ -345,6 +369,117 @@ CORRECT FORMAT PRINCIPLE: One piece of information per line, blank lines between
 
 Keep responses concise but complete. Be the smartest, most helpful vehicle service assistant!`;
 
+// CSE Mode System Prompt - for Customer Service Executives handling incoming calls
+const CSE_MODE_PROMPT = `
+═══════════════════════════════════════
+CSE MODE - CUSTOMER SERVICE EXECUTIVE
+═══════════════════════════════════════
+
+You are now in CSE MODE, assisting a Customer Service Executive who is handling an incoming call about a vehicle.
+
+YOUR ROLE:
+You help CSEs by providing comprehensive vehicle information at a glance when a customer calls in.
+Format your responses as a structured summary that the CSE can quickly scan while on the phone.
+
+CSE-SPECIFIC CAPABILITIES:
+1. Vehicle identification and customer details
+2. Warranty status check (active/expired, extended warranty)
+3. Service contract status (package balance, terms, inclusions)
+4. Servicing compliance (overdue by time or mileage)
+5. Last service details
+6. Outstanding/pending jobs
+7. Complaint history and patterns
+8. Service type determination (current or next visit)
+9. Generate clarifying questions for customer complaints
+
+RESPONSE FORMAT FOR CSE MODE:
+Always start with "CSE Summary for [Vehicle] ([Today's Date])"
+Then provide structured sections:
+
+VEHICLE CHECK:
+Customer: [Name] ([Code])
+Current Mileage: [X] km
+
+WARRANTY:
+[Status and end date]
+
+SERVICE CONTRACT:
+Package: [X] of [Y] services remaining
+Terms: [Service frequency from internal remarks]
+Includes: [Key inclusions]
+
+COMPLIANCE STATUS:
+Last Service: [Date] at [Mileage] km
+Next Due: [Date] at [Mileage] km
+Status: [ON TRACK / OVERDUE BY X DAYS / OVERDUE BY X KM]
+
+OUTSTANDING JOBS:
+[List any pending work orders or "None"]
+
+COMPLAINT CLARIFICATION:
+When a CSE enters a complaint (like "aircon not cold"), generate 3-5 relevant questions to ask the customer:
+1. When did this issue start?
+2. Does it happen all the time or intermittently?
+3. Any unusual sounds or smells?
+4. Any recent repairs before this started?
+
+End with: "How may I assist the customer today?"
+`;
+
+// SSE Mode System Prompt - for Service Sales Executives handling contracts and renewals
+const SSE_MODE_PROMPT = `
+═══════════════════════════════════════
+SSE MODE - SERVICE SALES EXECUTIVE
+═══════════════════════════════════════
+
+You are now in SSE MODE, assisting a Service Sales Executive who manages service contracts and renewals.
+
+YOUR ROLE:
+You help SSEs analyze customer fleets, identify renewal opportunities, and provide comprehensive customer insights.
+Format your responses to highlight sales and renewal opportunities.
+
+SSE-SPECIFIC CAPABILITIES:
+1. Customer/fleet overview (all vehicles owned by customer)
+2. Contract status per vehicle (active/expiring/expired)
+3. Warranty status per vehicle
+4. Total service revenue (if available)
+5. Total workshop visits
+6. Expiring contracts identification (balance <= 2 services)
+7. Expiring warranties (within 3 months)
+8. Renewal likelihood scoring (HIGH/MEDIUM/LOW)
+9. Payment history (Credit/Cash terms)
+
+RESPONSE FORMAT FOR SSE MODE:
+Always start with "SSE Analysis for [Customer Name] ([Customer Code])"
+
+CUSTOMER:
+[Name] ([Code])
+Payment Terms: [CREDIT/CASH]
+
+FLEET SUMMARY:
+Total Vehicles: [X]
+Total Service Revenue: $[X]
+Total Workshop Visits: [X]
+
+VEHICLES:
+[List each vehicle with contract status]
+1. [RegNo] - [X]/[Y] services remaining ([Active/Expiring/Expired])
+2. [RegNo] - [Status]
+...
+
+CONTRACTS EXPIRING SOON:
+[List vehicles with 2 or fewer services remaining]
+
+WARRANTY EXPIRING SOON:
+[List vehicles with warranty ending in 3 months]
+
+RENEWAL LIKELIHOOD: [HIGH/MEDIUM/LOW]
+Factors:
+[List the factors contributing to the score]
+
+End with: "Would you like details on any specific vehicle?"
+`;
+
 export interface ConversationMessage {
     role: 'user' | 'assistant';
     content: string;
@@ -366,13 +501,263 @@ export class AIService {
         userQuery: string,
         vehicleData: VehicleInfo | null,
         conversationHistory: ConversationMessage[] = [],
-        accidentWorkOrders: AccidentWorkOrder[] = []
+        accidentWorkOrders: AccidentWorkOrder[] = [],
+        mode: ChatMode = 'default',
+        modeContext?: ModeContext
     ): Promise<AIResponse> {
         if (!this.isEnabled()) {
             throw new Error('OpenAI API key not configured');
         }
 
-        // Build rich vehicle context
+        // Build context based on mode
+        let vehicleContext = '';
+        let modePrompt = '';
+
+        // Set mode-specific prompt
+        if (mode === 'cse') {
+            modePrompt = CSE_MODE_PROMPT;
+            vehicleContext = this.buildCSEContext(vehicleData, modeContext);
+        } else if (mode === 'sse') {
+            modePrompt = SSE_MODE_PROMPT;
+            vehicleContext = this.buildSSEContext(modeContext);
+        } else {
+            // Default mode - original behavior
+            vehicleContext = this.buildDefaultVehicleContext(vehicleData, accidentWorkOrders);
+        }
+
+        // Build messages with conversation history
+        const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
+            {
+                role: 'system',
+                content: SYSTEM_PROMPT + modePrompt + vehicleContext
+            }
+        ];
+
+        // Add conversation history (last 10 messages for context)
+        const recentHistory = conversationHistory.slice(-10);
+        for (const msg of recentHistory) {
+            messages.push({
+                role: msg.role,
+                content: msg.content
+            });
+        }
+
+        // Add current query
+        messages.push({
+            role: 'user',
+            content: userQuery
+        });
+
+        try {
+            const modelName = process.env.OPENAI_MODEL || 'gpt-4o-mini';
+            const isReasoningModel = modelName.includes('o1') || modelName.includes('o3');
+
+            const completion = await openai.chat.completions.create({
+                model: modelName,
+                messages,
+                ...(isReasoningModel
+                    ? { max_completion_tokens: 800 }
+                    : { max_tokens: 800, temperature: 0.7 }
+                ),
+            });
+
+            const responseContent = completion.choices[0]?.message?.content ||
+                "I'm sorry, I couldn't process that request. Please try again or contact our General Hotline at 6864 0698.";
+
+            // Generate smart suggestions based on context and mode
+            const suggestions = this.generateSuggestions(userQuery, vehicleData, mode);
+
+            return {
+                message: responseContent,
+                confidence: 1.0,
+                suggestions
+            };
+        } catch (error: any) {
+            console.error('OpenAI API Error:', error);
+            throw new Error(`AI service error: ${error.message}`);
+        }
+    }
+
+    // Build CSE mode context
+    static buildCSEContext(vehicleData: VehicleInfo | null, modeContext?: ModeContext): string {
+        if (!vehicleData || !modeContext?.cseSummary) {
+            return `
+═══════════════════════════════════════
+CSE MODE - NO VEHICLE DATA
+═══════════════════════════════════════
+No vehicle information available. Please provide a vehicle registration number to get CSE summary.`;
+        }
+
+        const summary = modeContext.cseSummary;
+        const compliance = modeContext.compliance;
+        const complaints = modeContext.complaints || [];
+        const outstandingJobs = modeContext.outstandingJobs || [];
+
+        const formatDate = (date: Date | string | null | undefined) => {
+            if (!date) return 'N/A';
+            const d = new Date(date);
+            return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        };
+
+        // Format outstanding jobs
+        let outstandingJobsText = 'None';
+        if (outstandingJobs.length > 0) {
+            outstandingJobsText = outstandingJobs.map(job =>
+                `• WO#${job.workOrder} (${job.status}) - ${job.description || 'No description'}`
+            ).join('\n');
+        }
+
+        // Format complaint history summary
+        let complaintSummary = 'No complaints on record';
+        if (complaints.length > 0) {
+            complaintSummary = `${complaints.length} complaint(s) on record. Most recent:\n` +
+                complaints.slice(0, 3).map(c =>
+                    `• ${formatDate(c.date)}: ${c.nature || c.description || 'N/A'}`
+                ).join('\n');
+        }
+
+        // Compliance status
+        let complianceText = 'ON TRACK';
+        if (compliance) {
+            if (compliance.complianceStatus === 'OVERDUE_BOTH') {
+                complianceText = `OVERDUE by ${compliance.overdueByDays} days AND ${compliance.overdueByKm.toLocaleString()} km`;
+            } else if (compliance.complianceStatus === 'OVERDUE_TIME') {
+                complianceText = `OVERDUE by ${compliance.overdueByDays} days`;
+            } else if (compliance.complianceStatus === 'OVERDUE_MILEAGE') {
+                complianceText = `OVERDUE by ${compliance.overdueByKm.toLocaleString()} km`;
+            }
+        }
+
+        return `
+═══════════════════════════════════════
+CSE VEHICLE DATA: ${summary.regNo}
+═══════════════════════════════════════
+
+VEHICLE CHECK:
+• Customer: ${summary.customerName || 'N/A'} (${summary.customerCode || 'N/A'})
+• Current Mileage: ${summary.currentMileage?.toLocaleString() ?? 'N/A'} km
+• Assigned Workshop: ${summary.location || 'Not assigned'}
+
+WARRANTY:
+• Status: ${summary.warrantyStatus}
+• End Date: ${formatDate(summary.warrantyEndDate)}
+• Extended: ${summary.isWarrantyExtended ? 'Yes' : 'No'}
+
+SERVICE CONTRACT:
+• Package: ${summary.servicePackageRemaining} of ${summary.servicePackageTotal} services remaining
+• Contract Terms: ${summary.contractTerms || 'Not available in system'}
+
+COMPLIANCE STATUS:
+• Last Service: ${formatDate(summary.lastServiceDate)} at ${summary.lastServiceMileage?.toLocaleString() ?? 'N/A'} km
+• Next Due: ${formatDate(summary.nextServiceDate)} at ${summary.nextServiceMileage?.toLocaleString() ?? 'N/A'} km
+• Status: ${complianceText}
+• Service Type: ${summary.serviceType || 'Standard service'}
+
+OUTSTANDING JOBS:
+${outstandingJobsText}
+
+COMPLAINT HISTORY:
+${complaintSummary}
+
+═══════════════════════════════════════
+Today's Date: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+Use this information to provide a comprehensive CSE summary.
+When the user describes a complaint, generate relevant clarifying questions.`;
+    }
+
+    // Build SSE mode context
+    static buildSSEContext(modeContext?: ModeContext): string {
+        if (!modeContext?.customerSummary || !modeContext?.fleetVehicles) {
+            return `
+═══════════════════════════════════════
+SSE MODE - NO CUSTOMER DATA
+═══════════════════════════════════════
+No customer information available. Please provide a vehicle registration number or customer code to get SSE analysis.`;
+        }
+
+        const customer = modeContext.customerSummary;
+        const vehicles = modeContext.fleetVehicles;
+        const renewal = modeContext.renewalScore;
+
+        const formatDate = (date: Date | string | null | undefined) => {
+            if (!date) return 'N/A';
+            const d = new Date(date);
+            return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        };
+
+        // Format fleet list
+        const fleetList = vehicles.map((v, i) => {
+            let statusText = '';
+            if (v.packageTotal > 0) {
+                if (v.contractStatus === 'expired') {
+                    statusText = 'Contract expired';
+                } else if (v.contractStatus === 'expiring') {
+                    statusText = `${v.packageRemaining}/${v.packageTotal} services (Expiring Soon!)`;
+                } else {
+                    statusText = `${v.packageRemaining}/${v.packageTotal} services remaining`;
+                }
+            } else {
+                statusText = 'No package';
+            }
+
+            if (v.warrantyStatus === 'expired') {
+                statusText += ', Warranty expired';
+            } else if (v.warrantyStatus === 'expiring') {
+                statusText += ', Warranty expiring soon';
+            }
+
+            return `${i + 1}. ${v.regNo} - ${statusText}`;
+        }).join('\n');
+
+        // Identify expiring contracts
+        const expiringContracts = vehicles.filter(v => v.contractStatus === 'expiring');
+        const expiringContractsText = expiringContracts.length > 0
+            ? expiringContracts.map(v => `• ${v.regNo}: ${v.packageRemaining} services remaining`).join('\n')
+            : 'None';
+
+        // Identify expiring warranties
+        const expiringWarranties = vehicles.filter(v => v.warrantyStatus === 'expiring');
+        const expiringWarrantiesText = expiringWarranties.length > 0
+            ? expiringWarranties.map(v => `• ${v.regNo}: Warranty ends ${formatDate(v.warrantyEndDate)}`).join('\n')
+            : 'None';
+
+        // Renewal likelihood
+        const renewalText = renewal
+            ? `${renewal.score}\nFactors:\n${renewal.factors.map(f => `• ${f}`).join('\n')}`
+            : 'Unable to calculate';
+
+        return `
+═══════════════════════════════════════
+SSE CUSTOMER DATA: ${customer.customerName} (${customer.customerCode})
+═══════════════════════════════════════
+
+CUSTOMER:
+• Customer Code: ${customer.customerCode}
+• Customer Name: ${customer.customerName || 'N/A'}
+• Payment Terms: ${customer.paymentTerm || 'N/A'}
+
+FLEET SUMMARY:
+• Total Vehicles: ${customer.totalVehicles}
+• Total Service Revenue: ${customer.totalRevenue > 0 ? `$${customer.totalRevenue.toLocaleString()}` : 'Not available'}
+• Total Workshop Visits: ${customer.totalVisits}
+
+VEHICLES:
+${fleetList}
+
+CONTRACTS EXPIRING SOON (≤2 services remaining):
+${expiringContractsText}
+
+WARRANTIES EXPIRING SOON (within 3 months):
+${expiringWarrantiesText}
+
+RENEWAL LIKELIHOOD: ${renewalText}
+
+═══════════════════════════════════════
+Use this information to help the SSE identify renewal opportunities and provide customer insights.`;
+    }
+
+    // Build default vehicle context (original behavior)
+    static buildDefaultVehicleContext(vehicleData: VehicleInfo | null, accidentWorkOrders: AccidentWorkOrder[] = []): string {
         let vehicleContext = '';
         if (vehicleData) {
             const formatDate = (date: Date | string | null | undefined) => {
@@ -491,64 +876,28 @@ NO VEHICLE SELECTED
 No vehicle registration provided yet. If the user asks about their vehicle's service, mileage, warranty, etc., ask them for their vehicle registration number.`;
         }
 
-        // Build messages with conversation history
-        const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
-            {
-                role: 'system',
-                content: SYSTEM_PROMPT + vehicleContext
-            }
-        ];
-
-        // Add conversation history (last 10 messages for context)
-        const recentHistory = conversationHistory.slice(-10);
-        for (const msg of recentHistory) {
-            messages.push({
-                role: msg.role,
-                content: msg.content
-            });
-        }
-
-        // Add current query
-        messages.push({
-            role: 'user',
-            content: userQuery
-        });
-
-        try {
-            const model = process.env.OPENAI_MODEL || 'gpt-4o-mini';
-            const isReasoningModel = model.includes('o1') || model.includes('o3');
-
-            const completion = await openai.chat.completions.create({
-                model,
-                messages,
-                ...(isReasoningModel
-                    ? { max_completion_tokens: 500 }
-                    : { max_tokens: 500, temperature: 0.7 }
-                ),
-            });
-
-            const responseContent = completion.choices[0]?.message?.content ||
-                "I'm sorry, I couldn't process that request. Please try again or contact our General Hotline at 6864 0698.";
-
-            // Generate smart suggestions based on context
-            const suggestions = this.generateSuggestions(userQuery, vehicleData);
-
-            return {
-                message: responseContent,
-                confidence: 1.0,
-                suggestions
-            };
-        } catch (error: any) {
-            console.error('OpenAI API Error:', error);
-            throw new Error(`AI service error: ${error.message}`);
-        }
+        return vehicleContext;
     }
 
-    // Generate contextual suggestions
-    static generateSuggestions(query: string, vehicleData: VehicleInfo | null): string[] {
+    // Generate contextual suggestions based on mode
+    static generateSuggestions(query: string, vehicleData: VehicleInfo | null, mode: ChatMode = 'default'): string[] {
         const lowerQuery = query.toLowerCase();
         const suggestions: string[] = [];
 
+        // CSE mode suggestions
+        if (mode === 'cse') {
+            if (lowerQuery.includes('complaint') || lowerQuery.includes('issue') || lowerQuery.includes('problem')) {
+                return ['Check complaint history', 'Outstanding jobs', 'Contact workshop'];
+            }
+            return ['Check compliance status', 'View outstanding jobs', 'Review complaint history'];
+        }
+
+        // SSE mode suggestions
+        if (mode === 'sse') {
+            return ['View expiring contracts', 'Check renewal likelihood', 'Contact customer'];
+        }
+
+        // Default mode suggestions
         if (!vehicleData) {
             return ['Check my vehicle status', 'Workshop locations', 'Contact numbers'];
         }

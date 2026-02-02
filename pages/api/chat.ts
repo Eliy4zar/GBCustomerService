@@ -1,12 +1,13 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { VehicleService, AccidentWorkOrder } from '../../services/vehicleService';
-import { AIService } from '../../services/aiService';
+import { AIService, ModeContext } from '../../services/aiService';
 import { DynamicQueryService } from '../../services/dynamicQueryService';
 import { CacheService } from '../../services/cacheService';
 
 type ResponseData = {
     message: string;
     vehicleReg?: string;
+    customerCode?: string;
     data?: any;
     aiPowered?: boolean;
     suggestions?: string[];
@@ -25,11 +26,12 @@ export default async function handler(
         return res.status(405).json({ message: 'Method not allowed' });
     }
 
-    const { query, regNo, history } = req.body;
+    const { query, regNo, customerCode: inputCustomerCode, history } = req.body;
     const conversationHistory: ConversationMessage[] = history || [];
     console.log('=== Chat API Request ===');
     console.log('Query:', query);
     console.log('RegNo from context:', regNo);
+    console.log('CustomerCode from context:', inputCustomerCode);
     console.log('Conversation history length:', conversationHistory.length);
 
     if (!query) {
@@ -101,6 +103,32 @@ export default async function handler(
 
     const isContactQuery = contactKeywords.some(k => lowerQuery.includes(k));
 
+    // CSE-type query keywords (compliance, outstanding jobs, etc.)
+    const cseQueryKeywords = [
+        'compliance', 'overdue', 'outstanding', 'pending job', 'pending work',
+        'open job', 'complaint history', 'complaints', 'taking in', 'incoming call',
+        'vehicle check', 'full summary', 'complete summary', 'cse summary', 'cse'
+    ];
+    const isCSEQuery = cseQueryKeywords.some(k => lowerQuery.includes(k));
+
+    // SSE-type query keywords (fleet, renewal, all vehicles, etc.)
+    const sseQueryKeywords = [
+        'fleet', 'all vehicles', 'customer vehicles', 'how many vehicles',
+        'renewal', 'renew likelihood', 'expiring contract', 'expiring soon',
+        'customer analysis', 'sse', 'contract expir', 'vehicles owned'
+    ];
+    const isSSEQuery = sseQueryKeywords.some(k => lowerQuery.includes(k));
+
+    // Detect customer code from query (format: Cxxxxxxx)
+    let customerCode = inputCustomerCode || null;
+    const customerCodeMatch = query.match(/\b(C\d{6,10})\b/i);
+    if (customerCodeMatch) {
+        customerCode = customerCodeMatch[1].toUpperCase();
+    }
+
+    console.log('Is CSE Query:', isCSEQuery);
+    console.log('Is SSE Query:', isSSEQuery);
+
     // Handle escalation first
     if (isEscalation) {
         return res.status(200).json({
@@ -126,6 +154,218 @@ export default async function handler(
     if (isClosing) {
         return res.status(200).json({
             message: "You're welcome! If you need any further assistance, feel free to ask. Have a great day!"
+        });
+    }
+
+    // ============ CSE QUERY HANDLER ============
+    if (isCSEQuery && (vehicleReg || regNo)) {
+        const targetVehicle = vehicleReg || regNo;
+        console.log('CSE query detected for vehicle:', targetVehicle);
+
+        try {
+            // Fetch all CSE-related data
+            const [vehicle, cseSummary, compliance, complaints, outstandingJobs, accidentWOs] = await Promise.all([
+                VehicleService.getVehicleDetails(targetVehicle!),
+                VehicleService.getCSEVehicleSummary(targetVehicle!),
+                VehicleService.getServicingCompliance(targetVehicle!),
+                VehicleService.getComplaintHistory(targetVehicle!),
+                VehicleService.getOutstandingJobs(targetVehicle!),
+                VehicleService.getAccidentWorkOrders(targetVehicle!)
+            ]);
+
+            if (!vehicle) {
+                return res.status(200).json({
+                    message: `I couldn't find vehicle ${targetVehicle} in our system. Please verify the registration number.`
+                });
+            }
+
+            // Build mode context
+            const modeContext: ModeContext = {
+                cseSummary: cseSummary || undefined,
+                compliance: compliance || undefined,
+                complaints,
+                outstandingJobs
+            };
+
+            // Use AI to generate CSE response
+            if (useAI) {
+                const aiResponse = await AIService.generateResponse(
+                    query,
+                    vehicle,
+                    conversationHistory,
+                    accidentWOs,
+                    'cse',
+                    modeContext
+                );
+
+                return res.status(200).json({
+                    message: aiResponse.message,
+                    vehicleReg: vehicle.regNo,
+                    aiPowered: true,
+                    suggestions: aiResponse.suggestions
+                });
+            }
+
+            // Fallback: Generate basic CSE summary without AI
+            const formatDate = (date: Date | null | undefined) => {
+                if (!date) return 'N/A';
+                return new Date(date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+            };
+
+            const cseMessage = `CSE Summary for ${vehicle.regNo} (${formatDate(new Date())})
+
+VEHICLE CHECK:
+Customer: ${vehicle.customerName || 'N/A'} (${vehicle.customerCode || 'N/A'})
+Current Mileage: ${vehicle.currentMileage?.toLocaleString() ?? 'N/A'} km
+
+WARRANTY:
+${cseSummary?.warrantyStatus || 'Status unavailable'}
+
+SERVICE CONTRACT:
+Package: ${vehicle.servicePackageRemaining ?? 'N/A'} of ${vehicle.servicePackageTotal ?? 'N/A'} services remaining
+
+COMPLIANCE STATUS:
+Last Service: ${formatDate(vehicle.lastServiceDate)} at ${vehicle.lastMileage?.toLocaleString() ?? 'N/A'} km
+Next Due: ${formatDate(vehicle.nextServiceDate)} at ${vehicle.nextServiceMileage?.toLocaleString() ?? 'N/A'} km
+Status: ${compliance?.complianceStatus || 'Unable to determine'}
+
+OUTSTANDING JOBS: ${outstandingJobs.length > 0 ? outstandingJobs.length + ' pending' : 'None'}
+
+How may I assist the customer today?`;
+
+            return res.status(200).json({
+                message: cseMessage,
+                vehicleReg: vehicle.regNo,
+                aiPowered: false,
+                suggestions: ['Check complaint history', 'View outstanding jobs', 'Contact workshop']
+            });
+
+        } catch (error: any) {
+            console.error('CSE Query Error:', error);
+            return res.status(200).json({
+                message: `Sorry, there was an error processing your request: ${error.message}. Please try again.`
+            });
+        }
+    }
+
+    // ============ SSE QUERY HANDLER ============
+    if (isSSEQuery && (vehicleReg || regNo || customerCode)) {
+        console.log('SSE query detected');
+
+        try {
+            // Get customer code from vehicle if not provided directly
+            let targetCustomerCode = customerCode;
+            if (!targetCustomerCode && (vehicleReg || regNo)) {
+                targetCustomerCode = await VehicleService.getCustomerByVehicle(vehicleReg || regNo!);
+            }
+
+            if (!targetCustomerCode) {
+                return res.status(200).json({
+                    message: "I couldn't find the customer. Please provide a vehicle registration number or customer code (e.g., C00001234)."
+                });
+            }
+
+            console.log('SSE Mode for customer:', targetCustomerCode);
+
+            // Fetch all SSE-related data
+            const [customerSummary, fleetVehicles] = await Promise.all([
+                VehicleService.getCustomerSummary(targetCustomerCode),
+                VehicleService.getCustomerVehicles(targetCustomerCode)
+            ]);
+
+            if (!customerSummary) {
+                return res.status(200).json({
+                    message: `I couldn't find customer ${targetCustomerCode} in our system.`
+                });
+            }
+
+            // Calculate renewal likelihood
+            const renewalScore = VehicleService.calculateRenewalLikelihood(fleetVehicles, customerSummary.paymentTerm);
+
+            // Build mode context
+            const modeContext: ModeContext = {
+                customerSummary,
+                fleetVehicles,
+                renewalScore
+            };
+
+            // Use AI to generate SSE response
+            if (useAI) {
+                const aiResponse = await AIService.generateResponse(
+                    query,
+                    null, // No single vehicle in SSE mode
+                    conversationHistory,
+                    [],
+                    'sse',
+                    modeContext
+                );
+
+                return res.status(200).json({
+                    message: aiResponse.message,
+                    customerCode: targetCustomerCode,
+                    aiPowered: true,
+                    suggestions: aiResponse.suggestions
+                });
+            }
+
+            // Fallback: Generate basic SSE summary without AI
+            const fleetList = fleetVehicles.map((v, i) => {
+                let status = v.contractStatus === 'active' ? `${v.packageRemaining}/${v.packageTotal} remaining` :
+                             v.contractStatus === 'expiring' ? `${v.packageRemaining}/${v.packageTotal} (Expiring!)` :
+                             'Contract expired';
+                return `${i + 1}. ${v.regNo} - ${status}`;
+            }).join('\n');
+
+            const expiringList = fleetVehicles.filter(v => v.contractStatus === 'expiring')
+                .map(v => `${v.regNo}: ${v.packageRemaining} services remaining`).join('\n') || 'None';
+
+            const sseMessage = `SSE Analysis for ${customerSummary.customerName} (${customerSummary.customerCode})
+
+CUSTOMER:
+Payment Terms: ${customerSummary.paymentTerm || 'N/A'}
+
+FLEET SUMMARY:
+Total Vehicles: ${customerSummary.totalVehicles}
+Total Workshop Visits: ${customerSummary.totalVisits}
+
+VEHICLES:
+${fleetList}
+
+CONTRACTS EXPIRING SOON:
+${expiringList}
+
+RENEWAL LIKELIHOOD: ${renewalScore.score}
+${renewalScore.factors.map(f => `- ${f}`).join('\n')}
+
+Would you like details on any specific vehicle?`;
+
+            return res.status(200).json({
+                message: sseMessage,
+                customerCode: targetCustomerCode,
+                aiPowered: false,
+                suggestions: ['View expiring contracts', 'Check renewal likelihood', 'Vehicle details']
+            });
+
+        } catch (error: any) {
+            console.error('SSE Query Error:', error);
+            return res.status(200).json({
+                message: `Sorry, there was an error processing your request: ${error.message}. Please try again.`
+            });
+        }
+    }
+
+    // Handle CSE/SSE queries without vehicle/customer - ask for vehicle info
+    if (isCSEQuery && !vehicleReg && !regNo) {
+        return res.status(200).json({
+            message: "To check compliance, outstanding jobs, or complaint history, please provide the vehicle registration number (e.g., XE1234Y).",
+            suggestions: ['Enter vehicle number', 'Workshop contact']
+        });
+    }
+
+    if (isSSEQuery && !vehicleReg && !regNo && !customerCode) {
+        return res.status(200).json({
+            message: "To view fleet analysis, all vehicles, or contract status, please provide a vehicle registration number or customer code (e.g., C00001234).",
+            suggestions: ['Enter vehicle number', 'Enter customer code']
         });
     }
 

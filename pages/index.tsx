@@ -17,7 +17,7 @@ interface ConversationMessage {
 export default function Home() {
     const [messages, setMessages] = useState<Message[]>([
         {
-            text: "Hello! I'm your intelligent Vehicle Service Assistant. How can I help you today?\n\nYou can ask me about:\nVehicle service schedules & history\nWarranty status\nService package balance\nWorkshop locations\nContact information\n\nJust provide your vehicle registration number (e.g., XE1234Y) to get started!",
+            text: "Hello! I'm your intelligent Vehicle Service Assistant. How can I help you today?\n\nYou can ask me about:\nVehicle service schedules & history\nWarranty status & contract terms\nService package balance\nCompliance status & outstanding jobs\nFleet analysis & renewal likelihood\nWorkshop locations & contacts\n\nJust provide your vehicle registration number (e.g., XE1234Y) to get started!",
             sender: 'bot',
             suggestions: ['Check my vehicle', 'Workshop locations', 'Contact numbers']
         }
@@ -25,9 +25,11 @@ export default function Home() {
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [currentVehicleReg, setCurrentVehicleReg] = useState<string | null>(null);
+    const [customerCode, setCustomerCode] = useState<string | null>(null);
 
     // Use refs for immediate access (React state updates are async)
     const vehicleRegRef = useRef<string | null>(null);
+    const customerCodeRef = useRef<string | null>(null);
     const conversationHistoryRef = useRef<ConversationMessage[]>([]);
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -56,7 +58,10 @@ export default function Home() {
 
         try {
             const regNoToSend = vehicleRegRef.current;
+            const customerCodeToSend = customerCodeRef.current;
+
             console.log('Sending request with regNo:', regNoToSend);
+            console.log('CustomerCode:', customerCodeToSend);
             console.log('Conversation history:', conversationHistoryRef.current.length, 'messages');
 
             const res = await fetch('/api/chat', {
@@ -65,12 +70,14 @@ export default function Home() {
                 body: JSON.stringify({
                     query: userMessageContent,
                     regNo: regNoToSend,
+                    customerCode: customerCodeToSend,
                     history: conversationHistoryRef.current.slice(-10) // Last 10 messages for context
                 }),
             });
             const data = await res.json();
 
             console.log('Received response with vehicleReg:', data.vehicleReg);
+            console.log('CustomerCode:', data.customerCode);
             console.log('Suggestions:', data.suggestions);
 
             // Update context if API returns a vehicleReg
@@ -78,6 +85,13 @@ export default function Home() {
                 console.log('Storing vehicleReg:', data.vehicleReg);
                 vehicleRegRef.current = data.vehicleReg;
                 setCurrentVehicleReg(data.vehicleReg);
+            }
+
+            // Update customer code if returned
+            if (data.customerCode) {
+                console.log('Storing customerCode:', data.customerCode);
+                customerCodeRef.current = data.customerCode;
+                setCustomerCode(data.customerCode);
             }
 
             // Add assistant message to conversation history
@@ -129,7 +143,11 @@ export default function Home() {
                     </div>
                     <div className={styles.title}>
                         <h1>Service Assistant</h1>
-                        <p>Goldbell Customer Service {currentVehicleReg && <span className={styles.vehicleBadge}>{currentVehicleReg}</span>}</p>
+                        <p>
+                            Goldbell Customer Service
+                            {currentVehicleReg && <span className={styles.vehicleBadge}>{currentVehicleReg}</span>}
+                            {customerCode && <span className={styles.vehicleBadge} style={{ backgroundColor: '#7c3aed' }}>{customerCode}</span>}
+                        </p>
                     </div>
                 </div>
 

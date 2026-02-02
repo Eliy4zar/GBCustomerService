@@ -10,6 +10,89 @@ export interface AccidentWorkOrder {
     claimType: string | null;  // OD (Own Damage), TP (Third Party), WS (Windscreen)
 }
 
+// ============ CSE Mode Interfaces ============
+export interface CSEVehicleSummary {
+    regNo: string;
+    currentMileage: number | null;
+    customerName: string | null;
+    customerCode: string | null;
+    warrantyStatus: string;
+    warrantyEndDate: Date | null;
+    isWarrantyExtended: boolean;
+    servicePackageTotal: number;
+    servicePackageUsed: number;
+    servicePackageRemaining: number;
+    contractTerms: string | null;
+    lastServiceDate: Date | null;
+    lastServiceMileage: number | null;
+    nextServiceDate: Date | null;
+    nextServiceMileage: number | null;
+    isOverdueByTime: boolean;
+    isOverdueByMileage: boolean;
+    serviceType: string | null;
+    location: string | null;
+}
+
+export interface ComplianceReport {
+    lastServiceDate: Date | null;
+    lastServiceMileage: number | null;
+    nextServiceDate: Date | null;
+    nextServiceMileage: number | null;
+    currentMileage: number | null;
+    overdueByDays: number;
+    overdueByKm: number;
+    averageIntervalMonths: number | null;
+    standardIntervalMonths: number | null;
+    averageIntervalKm: number | null;
+    standardIntervalKm: number | null;
+    complianceStatus: 'ON_TRACK' | 'OVERDUE_TIME' | 'OVERDUE_MILEAGE' | 'OVERDUE_BOTH';
+}
+
+export interface ComplaintRecord {
+    workOrder: string;
+    date: Date | null;
+    description: string | null;
+    nature: string | null;
+    workType: string | null;
+    daysFromPrevious: number | null;
+}
+
+export interface OutstandingJob {
+    workOrder: string;
+    description: string | null;
+    status: string;
+    createdDate: Date | null;
+    workType: string | null;
+}
+
+// ============ SSE Mode Interfaces ============
+export interface CustomerSummary {
+    customerCode: string;
+    customerName: string | null;
+    paymentTerm: string | null;
+    totalVehicles: number;
+    totalRevenue: number;
+    totalVisits: number;
+}
+
+export interface FleetVehicle {
+    regNo: string;
+    packageTotal: number;
+    packageUsed: number;
+    packageRemaining: number;
+    warrantyEndDate: Date | null;
+    warrantyStatus: 'active' | 'expiring' | 'expired' | 'none';
+    contractStatus: 'active' | 'expiring' | 'expired' | 'none';
+    location: string | null;
+    nextServiceDate: Date | null;
+    currentMileage: number | null;
+}
+
+export interface RenewalScore {
+    score: 'HIGH' | 'MEDIUM' | 'LOW';
+    factors: string[];
+}
+
 export interface VehicleInfo {
     regNo: string;
     nextServiceDate: Date;
@@ -265,6 +348,466 @@ WOCOMPLETEDDATE as date,
             console.error('Error fetching accident work orders (fallback):', error);
             return [];
         }
+    }
+
+    // ============ CSE Mode Methods ============
+
+    /**
+     * Get CSE vehicle summary for incoming call handling
+     */
+    static async getCSEVehicleSummary(regNo: string): Promise<CSEVehicleSummary | null> {
+        const vehicle = await this.getVehicleDetails(regNo);
+        if (!vehicle) return null;
+
+        const now = new Date();
+        const warrantyDate = vehicle.warrantyEndDate ? new Date(vehicle.warrantyEndDate) : null;
+        const nextServiceDate = vehicle.nextServiceDate ? new Date(vehicle.nextServiceDate) : null;
+
+        // Calculate warranty status
+        let warrantyStatus = 'N/A';
+        if (warrantyDate) {
+            if (warrantyDate > now) {
+                warrantyStatus = vehicle.warrantyExtendDate ? 'Extended warranty active' : 'Warranty active';
+            } else {
+                warrantyStatus = 'Expired';
+            }
+        }
+
+        // Calculate overdue status
+        const isOverdueByTime = nextServiceDate ? nextServiceDate < now : false;
+        const isOverdueByMileage = vehicle.nextServiceMileage && vehicle.currentMileage
+            ? vehicle.currentMileage > vehicle.nextServiceMileage
+            : false;
+
+        // Parse contract terms from internal remarks
+        const contractTerms = this.parseContractTerms(vehicle.internalRemarks);
+
+        return {
+            regNo: vehicle.regNo,
+            currentMileage: vehicle.currentMileage,
+            customerName: vehicle.customerName,
+            customerCode: vehicle.customerCode,
+            warrantyStatus,
+            warrantyEndDate: vehicle.warrantyEndDate,
+            isWarrantyExtended: !!vehicle.warrantyExtendDate,
+            servicePackageTotal: vehicle.servicePackageTotal,
+            servicePackageUsed: vehicle.servicePackageUsed,
+            servicePackageRemaining: vehicle.servicePackageRemaining,
+            contractTerms,
+            lastServiceDate: vehicle.lastServiceDate,
+            lastServiceMileage: vehicle.lastMileage,
+            nextServiceDate: vehicle.nextServiceDate,
+            nextServiceMileage: vehicle.nextServiceMileage,
+            isOverdueByTime,
+            isOverdueByMileage,
+            serviceType: vehicle.serviceType,
+            location: vehicle.location
+        };
+    }
+
+    /**
+     * Get servicing compliance report
+     */
+    static async getServicingCompliance(regNo: string): Promise<ComplianceReport | null> {
+        const vehicle = await this.getVehicleDetails(regNo);
+        if (!vehicle) return null;
+
+        const now = new Date();
+        const nextServiceDate = vehicle.nextServiceDate ? new Date(vehicle.nextServiceDate) : null;
+
+        // Calculate overdue days
+        let overdueByDays = 0;
+        if (nextServiceDate && nextServiceDate < now) {
+            overdueByDays = Math.floor((now.getTime() - nextServiceDate.getTime()) / (1000 * 60 * 60 * 24));
+        }
+
+        // Calculate overdue km
+        let overdueByKm = 0;
+        if (vehicle.nextServiceMileage && vehicle.currentMileage) {
+            if (vehicle.currentMileage > vehicle.nextServiceMileage) {
+                overdueByKm = vehicle.currentMileage - vehicle.nextServiceMileage;
+            }
+        }
+
+        // Parse standard intervals from service interval string (e.g., "10000km / 3 months")
+        let standardIntervalMonths: number | null = null;
+        let standardIntervalKm: number | null = null;
+        if (vehicle.serviceInterval) {
+            const monthMatch = vehicle.serviceInterval.match(/(\d+)\s*months?/i);
+            const kmMatch = vehicle.serviceInterval.match(/(\d+)\s*km/i);
+            if (monthMatch) standardIntervalMonths = parseInt(monthMatch[1]);
+            if (kmMatch) standardIntervalKm = parseInt(kmMatch[1]);
+        }
+
+        // Determine compliance status
+        let complianceStatus: ComplianceReport['complianceStatus'] = 'ON_TRACK';
+        if (overdueByDays > 0 && overdueByKm > 0) {
+            complianceStatus = 'OVERDUE_BOTH';
+        } else if (overdueByDays > 0) {
+            complianceStatus = 'OVERDUE_TIME';
+        } else if (overdueByKm > 0) {
+            complianceStatus = 'OVERDUE_MILEAGE';
+        }
+
+        return {
+            lastServiceDate: vehicle.lastServiceDate,
+            lastServiceMileage: vehicle.lastMileage,
+            nextServiceDate: vehicle.nextServiceDate,
+            nextServiceMileage: vehicle.nextServiceMileage,
+            currentMileage: vehicle.currentMileage,
+            overdueByDays,
+            overdueByKm,
+            averageIntervalMonths: null, // Would need service history to calculate
+            standardIntervalMonths,
+            averageIntervalKm: null, // Would need service history to calculate
+            standardIntervalKm,
+            complianceStatus
+        };
+    }
+
+    /**
+     * Get complaint history for a vehicle
+     */
+    static async getComplaintHistory(regNo: string): Promise<ComplaintRecord[]> {
+        const query = `
+            SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+
+            SELECT TOP 20
+                WONUM as workOrder,
+                WOCOMPLETEDDATE as date,
+                WO_DESCRIPTION as description,
+                NATUREOFCOMPLAINT as nature,
+                WORKTYPE as workType
+            FROM GBCustomerService WITH(NOLOCK)
+            WHERE GB_ASSETREGISTRATIONNO = @regNo
+              AND UPPER(STATUS) = 'CLOSED'
+              AND NATUREOFCOMPLAINT IS NOT NULL
+              AND LEN(TRIM(NATUREOFCOMPLAINT)) > 0
+            ORDER BY WOCOMPLETEDDATE DESC
+        `;
+
+        try {
+            const result = await executeQuery(query, [
+                { name: 'regNo', type: sql.NVarChar, value: regNo }
+            ]);
+
+            // Calculate days from previous complaint
+            const complaints: ComplaintRecord[] = [];
+            for (let i = 0; i < result.length; i++) {
+                const row = result[i];
+                let daysFromPrevious: number | null = null;
+
+                if (i < result.length - 1 && row.date && result[i + 1].date) {
+                    const current = new Date(row.date);
+                    const previous = new Date(result[i + 1].date);
+                    daysFromPrevious = Math.floor((current.getTime() - previous.getTime()) / (1000 * 60 * 60 * 24));
+                }
+
+                complaints.push({
+                    workOrder: row.workOrder,
+                    date: row.date,
+                    description: row.description,
+                    nature: row.nature,
+                    workType: row.workType,
+                    daysFromPrevious
+                });
+            }
+
+            return complaints;
+        } catch (error) {
+            console.error('Error fetching complaint history:', error);
+            return [];
+        }
+    }
+
+    /**
+     * Get outstanding (non-closed) jobs for a vehicle
+     */
+    static async getOutstandingJobs(regNo: string): Promise<OutstandingJob[]> {
+        const query = `
+            SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+
+            SELECT
+                WONUM as workOrder,
+                WO_DESCRIPTION as description,
+                STATUS as status,
+                WOTARSTARTDATE as createdDate,
+                WORKTYPE as workType
+            FROM GBCustomerService WITH(NOLOCK)
+            WHERE GB_ASSETREGISTRATIONNO = @regNo
+              AND UPPER(STATUS) NOT IN ('CLOSED', 'CANCELLED')
+            ORDER BY WOTARSTARTDATE DESC
+        `;
+
+        try {
+            const result = await executeQuery(query, [
+                { name: 'regNo', type: sql.NVarChar, value: regNo }
+            ]);
+
+            return result.map((row: any) => ({
+                workOrder: row.workOrder,
+                description: row.description,
+                status: row.status,
+                createdDate: row.createdDate,
+                workType: row.workType
+            }));
+        } catch (error) {
+            console.error('Error fetching outstanding jobs:', error);
+            return [];
+        }
+    }
+
+    /**
+     * Parse contract terms from internal remarks field
+     */
+    static parseContractTerms(internalRemarks: string | null): string | null {
+        if (!internalRemarks) return null;
+
+        // Extract key information from the remarks
+        const lines = internalRemarks.split('\n').map(l => l.trim()).filter(l => l);
+        const relevantLines: string[] = [];
+
+        for (const line of lines) {
+            const upper = line.toUpperCase();
+            // Look for contract-related information
+            if (upper.includes('SERVICE') ||
+                upper.includes('INTERVAL') ||
+                upper.includes('INCLUDE') ||
+                upper.includes('EXCLUDE') ||
+                upper.includes('OVERHAUL') ||
+                upper.includes('AIR-CON') ||
+                upper.includes('BRAKE') ||
+                upper.includes('CLUTCH') ||
+                upper.includes('PACKAGE') ||
+                upper.includes('CONTRACT') ||
+                upper.includes('MTH') ||
+                upper.includes('MONTH')) {
+                relevantLines.push(line);
+            }
+        }
+
+        return relevantLines.length > 0 ? relevantLines.join('\n') : null;
+    }
+
+    // ============ SSE Mode Methods ============
+
+    /**
+     * Get customer code from a vehicle registration
+     */
+    static async getCustomerByVehicle(regNo: string): Promise<string | null> {
+        const query = `
+            SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+            SELECT TOP 1 CUSTOMER as customerCode
+            FROM GBVehicleNextService WITH(NOLOCK)
+            WHERE Vehicle = @regNo
+        `;
+
+        try {
+            const result = await executeQuery(query, [
+                { name: 'regNo', type: sql.NVarChar, value: regNo }
+            ]);
+            return result[0]?.customerCode || null;
+        } catch (error) {
+            console.error('Error getting customer by vehicle:', error);
+            return null;
+        }
+    }
+
+    /**
+     * Get customer summary with fleet statistics
+     */
+    static async getCustomerSummary(customerCode: string): Promise<CustomerSummary | null> {
+        const query = `
+            SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+
+            -- Get customer info and vehicle count
+            SELECT TOP 1
+                v.CUSTOMER as customerCode,
+                v.NAME as customerName,
+                v.PAYTERM as paymentTerm,
+                (SELECT COUNT(*) FROM GBVehicleNextService WITH(NOLOCK) WHERE CUSTOMER = @customerCode) as totalVehicles
+            FROM GBVehicleNextService v WITH(NOLOCK)
+            WHERE v.CUSTOMER = @customerCode
+        `;
+
+        const revenueQuery = `
+            SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+
+            -- Get total revenue and visits
+            SELECT
+                COUNT(DISTINCT cs.WONUM) as totalVisits,
+                ISNULL(SUM(CASE WHEN cs.STATUS = 'CLOSED' THEN 1 ELSE 0 END), 0) as completedVisits
+            FROM GBCustomerService cs WITH(NOLOCK)
+            WHERE cs.GB_ASSETREGISTRATIONNO IN (
+                SELECT Vehicle FROM GBVehicleNextService WITH(NOLOCK) WHERE CUSTOMER = @customerCode
+            )
+        `;
+
+        try {
+            const [customerResult, revenueResult] = await Promise.all([
+                executeQuery(query, [{ name: 'customerCode', type: sql.NVarChar, value: customerCode }]),
+                executeQuery(revenueQuery, [{ name: 'customerCode', type: sql.NVarChar, value: customerCode }])
+            ]);
+
+            if (!customerResult[0]) return null;
+
+            return {
+                customerCode: customerResult[0].customerCode,
+                customerName: customerResult[0].customerName,
+                paymentTerm: customerResult[0].paymentTerm,
+                totalVehicles: customerResult[0].totalVehicles || 0,
+                totalRevenue: 0, // TOTALAMOUNT not yet synced - will be 0 for now
+                totalVisits: revenueResult[0]?.totalVisits || 0
+            };
+        } catch (error) {
+            console.error('Error fetching customer summary:', error);
+            return null;
+        }
+    }
+
+    /**
+     * Get all vehicles for a customer with contract status
+     */
+    static async getCustomerVehicles(customerCode: string): Promise<FleetVehicle[]> {
+        const query = `
+            SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+
+            SELECT
+                v.Vehicle as regNo,
+                v.ServicePackageCount as packageTotal,
+                v.ServiceDoneCount as packageUsed,
+                v.ServicePackageBalance as packageRemaining,
+                COALESCE(v.WarrantyExtendDate, v.WarrantyDate) as warrantyEndDate,
+                v.Location as location,
+                v.NextServiceDate as nextServiceDate,
+                v.CurrentMileage as currentMileage
+            FROM GBVehicleNextService v WITH(NOLOCK)
+            WHERE v.CUSTOMER = @customerCode
+            ORDER BY v.NextServiceDate
+        `;
+
+        try {
+            const result = await executeQuery(query, [
+                { name: 'customerCode', type: sql.NVarChar, value: customerCode }
+            ]);
+
+            const now = new Date();
+            const threeMonthsFromNow = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
+
+            return result.map((row: any) => {
+                const warrantyDate = row.warrantyEndDate ? new Date(row.warrantyEndDate) : null;
+
+                // Determine warranty status
+                let warrantyStatus: FleetVehicle['warrantyStatus'] = 'none';
+                if (warrantyDate) {
+                    if (warrantyDate < now) {
+                        warrantyStatus = 'expired';
+                    } else if (warrantyDate < threeMonthsFromNow) {
+                        warrantyStatus = 'expiring';
+                    } else {
+                        warrantyStatus = 'active';
+                    }
+                }
+
+                // Determine contract status based on service package balance
+                let contractStatus: FleetVehicle['contractStatus'] = 'none';
+                const remaining = row.packageRemaining || 0;
+                const total = row.packageTotal || 0;
+                if (total > 0) {
+                    if (remaining <= 0) {
+                        contractStatus = 'expired';
+                    } else if (remaining <= 2) {
+                        contractStatus = 'expiring';
+                    } else {
+                        contractStatus = 'active';
+                    }
+                }
+
+                return {
+                    regNo: row.regNo,
+                    packageTotal: total,
+                    packageUsed: row.packageUsed || 0,
+                    packageRemaining: remaining,
+                    warrantyEndDate: row.warrantyEndDate,
+                    warrantyStatus,
+                    contractStatus,
+                    location: row.location,
+                    nextServiceDate: row.nextServiceDate,
+                    currentMileage: row.currentMileage
+                };
+            });
+        } catch (error) {
+            console.error('Error fetching customer vehicles:', error);
+            return [];
+        }
+    }
+
+    /**
+     * Get vehicles with expiring contracts or warranties
+     */
+    static async getExpiringContracts(customerCode: string): Promise<FleetVehicle[]> {
+        const vehicles = await this.getCustomerVehicles(customerCode);
+        return vehicles.filter(v =>
+            v.contractStatus === 'expiring' ||
+            v.warrantyStatus === 'expiring'
+        );
+    }
+
+    /**
+     * Calculate renewal likelihood based on customer data
+     */
+    static calculateRenewalLikelihood(vehicles: FleetVehicle[], paymentTerm: string | null): RenewalScore {
+        const factors: string[] = [];
+        let score = 0;
+
+        // Factor 1: Fleet size
+        if (vehicles.length >= 5) {
+            score += 2;
+            factors.push('Large fleet (5+ vehicles)');
+        } else if (vehicles.length >= 3) {
+            score += 1;
+            factors.push('Medium fleet (3-4 vehicles)');
+        }
+
+        // Factor 2: Payment term
+        if (paymentTerm?.toUpperCase() === 'CREDIT') {
+            score += 2;
+            factors.push('Good payment history (Credit terms)');
+        }
+
+        // Factor 3: Active contracts ratio
+        const activeContracts = vehicles.filter(v => v.contractStatus === 'active').length;
+        const contractRatio = vehicles.length > 0 ? activeContracts / vehicles.length : 0;
+        if (contractRatio >= 0.5) {
+            score += 2;
+            factors.push(`${Math.round(contractRatio * 100)}% vehicles under active contract`);
+        }
+
+        // Factor 4: Vehicles with service history (not expired)
+        const withPackages = vehicles.filter(v => v.packageTotal > 0).length;
+        if (withPackages === vehicles.length && vehicles.length > 0) {
+            score += 1;
+            factors.push('All vehicles have had service packages');
+        }
+
+        // Determine final score
+        let finalScore: RenewalScore['score'];
+        if (score >= 5) {
+            finalScore = 'HIGH';
+        } else if (score >= 3) {
+            finalScore = 'MEDIUM';
+        } else {
+            finalScore = 'LOW';
+        }
+
+        if (factors.length === 0) {
+            factors.push('Limited customer history');
+        }
+
+        return {
+            score: finalScore,
+            factors
+        };
     }
 }
 

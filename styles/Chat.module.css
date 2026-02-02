@@ -234,3 +234,68 @@
   60% { content: '..'; }
   80%, 100% { content: '...'; }
 }
+
+/* Mode Selector */
+.modeSelector {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.modeBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.375rem 0.625rem;
+  border: 1.5px solid;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  background: transparent;
+}
+
+.modeBtn:hover {
+  opacity: 0.9;
+  transform: scale(1.02);
+}
+
+.modeBtn.active {
+  font-weight: 600;
+}
+
+.modeBtn span {
+  display: none;
+}
+
+/* Show full labels on larger screens */
+@media (min-width: 640px) {
+  .modeBtn span {
+    display: inline;
+  }
+}
+
+/* Responsive header adjustments */
+@media (max-width: 639px) {
+  .header {
+    flex-wrap: wrap;
+  }
+
+  .modeSelector {
+    width: 100%;
+    margin-top: 0.5rem;
+    justify-content: center;
+  }
+
+  .modeBtn {
+    flex: 1;
+    justify-content: center;
+    max-width: 100px;
+  }
+
+  .modeBtn span {
+    display: inline;
+    font-size: 0.65rem;
+  }
+}

@@ -163,6 +163,7 @@ if is_full_refresh:
     # - CLOSED SERVICE/REPAIR records from last 5 years (for history)
     # - INITIATED SERVICE records (for next service scheduling)
     # - Recent in-progress work (for current mileage)
+    # - Open/pending work orders (for outstanding jobs in CSE mode)
     # This reduces records from ~400K to ~190K (53% reduction)
     # ==========================================================================
     workorder = spark.sql("""
@@ -186,6 +187,12 @@ if is_full_refresh:
             (
                 UPPER(status) IN ('VEHCOLLECTED', 'JOBCOMPLETED', 'WKSPCOMPLETED', 'ASSIGNTOTECH')
                 AND changedate >= date_sub(current_date(), 30)
+            )
+            OR
+            -- Open/pending work orders (for outstanding jobs in CSE mode)
+            (
+                UPPER(status) NOT IN ('CLOSED', 'CANCELLED', 'INITIATED')
+                AND changedate >= date_sub(current_date(), 90)
             )
         )
     """)
@@ -232,6 +239,9 @@ else:
             )
             OR
             UPPER(wo.status) IN ('VEHCOLLECTED', 'JOBCOMPLETED', 'WKSPCOMPLETED', 'ASSIGNTOTECH')
+            OR
+            -- Open/pending work orders (for outstanding jobs in CSE mode)
+            UPPER(wo.status) NOT IN ('CLOSED', 'CANCELLED', 'INITIATED')
         )
     """)
 
@@ -447,7 +457,13 @@ df_customer_service = (
         # Payment term (CASH/CREDIT) from gb_creditlimits table
         F.col("CL.gb_payterm").alias("PAYTERM"),
         # Internal remarks containing warranty/term information
-        F.col("A.INTERNALREMARKS").alias("GB_INTERNALREMARKS")
+        F.col("A.INTERNALREMARKS").alias("GB_INTERNALREMARKS"),
+        # Total amount for SSE revenue calculation
+        # Note: Using actlabcost + actmatcost + actservcost as total
+        # Update this if different cost field is needed
+        (F.coalesce(F.col("WO.actlabcost"), F.lit(0)) +
+         F.coalesce(F.col("WO.actmatcost"), F.lit(0)) +
+         F.coalesce(F.col("WO.actservcost"), F.lit(0))).alias("TOTALAMOUNT")
     )
 )
 
@@ -532,6 +548,12 @@ try:
             ALTER TABLE dbo.GBCustomerService ADD GB_INTERNALREMARKS NVARCHAR(MAX) NULL;
             PRINT 'Added GB_INTERNALREMARKS column to GBCustomerService';
         END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND name = 'TOTALAMOUNT')
+        BEGIN
+            ALTER TABLE dbo.GBCustomerService ADD TOTALAMOUNT DECIMAL(18,2) NULL;
+            PRINT 'Added TOTALAMOUNT column to GBCustomerService';
+        END
     END
 
     -- 2. Update Staging Table Schema (Only if it exists)
@@ -578,6 +600,12 @@ try:
             ALTER TABLE dbo.staging_GBCustomerService ADD GB_INTERNALREMARKS NVARCHAR(MAX) NULL;
             PRINT 'Added GB_INTERNALREMARKS column to staging_GBCustomerService';
         END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND name = 'TOTALAMOUNT')
+        BEGIN
+            ALTER TABLE dbo.staging_GBCustomerService ADD TOTALAMOUNT DECIMAL(18,2) NULL;
+            PRINT 'Added TOTALAMOUNT column to staging_GBCustomerService';
+        END
     END
     """
     execute_sql(add_column_sql)
@@ -608,7 +636,7 @@ try:
             "ASSETNUM", "WOCOMPLETEDDATE", "WO_DESCRIPTION", "NATUREOFCOMPLAINT", "STATUS",
             "WOMILEAGE", "LASTWOMILEAGE", "GB_CUSTOMERAGREEMENT", "GB_SALESMANCODE", "ENDDATE",
             "INSTALLDATE", "LASTSERVICEDATE", "UNIT_FREQUENCY", "METER_FREQUENCY", "CHANGEDATE",
-            "LASTSTARTDATE", "PMNUM", "GB_SERVICEPKGTYPE", "GK_DESCRIPTION", "CUSTOMER", "NAME", "PAYTERM", "GB_INTERNALREMARKS"
+            "LASTSTARTDATE", "PMNUM", "GB_SERVICEPKGTYPE", "GK_DESCRIPTION", "CUSTOMER", "NAME", "PAYTERM", "GB_INTERNALREMARKS", "TOTALAMOUNT"
         ).write.format("jdbc")
             .option("url", jdbc_url)
             .option("dbtable", target_table)
@@ -697,7 +725,7 @@ columns_needed = """
     GBEXTDWARENDDATE, GB_SERVICEPKGCOUNT, PMCOUNTER, DESCRIPTION,
     GB_LOCATION, INSTALLDATE, METER_FREQUENCY, FREQUENCY, PMNEXTDUEDATE,
     NATUREOFCOMPLAINT, WO_DESCRIPTION, PMNUM, GB_SERVICEPKGTYPE, GK_DESCRIPTION,
-    CUSTOMER, NAME, PAYTERM, GB_INTERNALREMARKS
+    CUSTOMER, NAME, PAYTERM, GB_INTERNALREMARKS, TOTALAMOUNT
 """
 
 df_full_customer_service = (
