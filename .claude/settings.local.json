@@ -75,7 +75,8 @@
       "Bash(lsof:*)",
       "Bash(kill:*)",
       "Bash(BASE_URL=http://localhost:3001 node scripts/test-questions.mjs:*)",
-      "Bash(BASE_URL=http://localhost:3001 node scripts/run-retests.mjs:*)"
+      "Bash(BASE_URL=http://localhost:3001 node scripts/run-retests.mjs:*)",
+      "Bash(xargs kill:*)"
     ],
     "deny": [],
     "ask": []

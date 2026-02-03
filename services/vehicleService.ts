@@ -30,6 +30,16 @@ export interface PartsEntitlementInfo {
     }>;
 }
 
+export interface CustomerInfo {
+    customerCode: string | null;
+    customerName: string | null;
+    paymentTerm: string | null;
+    // Additional fields that may be available
+    address: string | null;
+    contactPerson: string | null;
+    phone: string | null;
+}
+
 // ============ CSE Mode Interfaces ============
 export interface CSEVehicleSummary {
     regNo: string;
@@ -154,6 +164,8 @@ export interface VehicleInfo {
     paymentTerm: string | null;
     // Warranty and term information from internal remarks
     internalRemarks: string | null;
+    // Detailed warranty terms from GB_VEHSPECANDCOMM
+    vehSpecAndComm: string | null;
     // Contract end date from PLUSPAGREEMENT
     contractEndDate: Date | null;
     // Entitlement information from CAENTITLE
@@ -213,6 +225,7 @@ export class VehicleService {
         v.NAME as customerName,
         v.PAYTERM as paymentTerm,
         v.GB_INTERNALREMARKS as internalRemarks,
+        v.GB_VEHSPECANDCOMM as vehSpecAndComm,
         v.CONTRACT_ENDDATE as contractEndDate,
         v.SERVICE_ENTITLEMENT as serviceEntitlement,
         v.SERVICE_USED as serviceUsed,
@@ -865,6 +878,45 @@ WOCOMPLETEDDATE as date,
             score: finalScore,
             factors
         };
+    }
+
+    /**
+     * Get customer/company information for a vehicle
+     * Uses synced data from GBVehicleNextService view
+     */
+    static async getCustomerInfo(regNo: string): Promise<CustomerInfo | null> {
+        try {
+            const query = `
+                SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+                SELECT TOP 1
+                    CUSTOMER as customerCode,
+                    NAME as customerName,
+                    PAYTERM as paymentTerm
+                FROM GBVehicleNextService WITH(NOLOCK)
+                WHERE Vehicle = @regNo
+            `;
+
+            const result = await executeQuery(query, [
+                { name: 'regNo', type: sql.NVarChar, value: regNo }
+            ]);
+
+            if (!result || result.length === 0) {
+                return null;
+            }
+
+            const row = result[0];
+            return {
+                customerCode: row.customerCode,
+                customerName: row.customerName,
+                paymentTerm: row.paymentTerm,
+                address: null, // Not available in current synced data
+                contactPerson: null,
+                phone: null
+            };
+        } catch (error) {
+            console.error('Error fetching customer info:', error);
+            return null;
+        }
     }
 
     /**

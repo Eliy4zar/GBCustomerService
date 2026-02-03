@@ -9,7 +9,8 @@ import {
     CustomerSummary,
     FleetVehicle,
     RenewalScore,
-    PartsEntitlementInfo
+    PartsEntitlementInfo,
+    CustomerInfo
 } from './vehicleService';
 
 // Mode types for different interaction contexts
@@ -25,6 +26,7 @@ export interface ModeContext {
     fleetVehicles?: FleetVehicle[];
     renewalScore?: RenewalScore;
     partsEntitlement?: PartsEntitlementInfo;
+    customerInfo?: CustomerInfo;
 }
 
 const openai = new OpenAI({
@@ -80,6 +82,11 @@ INTELLIGENCE RULES:
 "What's my mileage and warranty status?" → Answer both
 
 "When is next service and where?" → Give date AND workshop location
+
+IMPORTANT: If you can only answer PART of a compound question, answer what you CAN and explain what's not available.
+For example: "Company names and driver name?" → Provide company/customer name (which you have) and explain that driver info is not available.
+
+"Company?" / "Company name?" / "Which company?" → Same as customer/owner info - show customer code and name
 
 4. BE PROACTIVE: After answering, suggest what else you can help with based on context:
 After warranty info → "Would you like to know about your service package or next service date?"
@@ -524,7 +531,7 @@ export class AIService {
             vehicleContext = this.buildSSEContext(modeContext);
         } else {
             // Default mode - original behavior
-            vehicleContext = this.buildDefaultVehicleContext(vehicleData, accidentWorkOrders, modeContext?.partsEntitlement);
+            vehicleContext = this.buildDefaultVehicleContext(vehicleData, accidentWorkOrders, modeContext?.partsEntitlement, modeContext?.customerInfo);
         }
 
         // Build messages with conversation history
@@ -767,7 +774,7 @@ Use this information to help the SSE identify renewal opportunities and provide 
     }
 
     // Build default vehicle context (original behavior)
-    static buildDefaultVehicleContext(vehicleData: VehicleInfo | null, accidentWorkOrders: AccidentWorkOrder[] = [], partsEntitlement?: PartsEntitlementInfo): string {
+    static buildDefaultVehicleContext(vehicleData: VehicleInfo | null, accidentWorkOrders: AccidentWorkOrder[] = [], partsEntitlement?: PartsEntitlementInfo, customerInfo?: CustomerInfo): string {
         let vehicleContext = '';
         if (vehicleData) {
             const formatDate = (date: Date | string | null | undefined) => {
@@ -831,14 +838,19 @@ Use this information to help the SSE identify renewal opportunities and provide 
                 repairDuringLastService = 'No repair records found for the last service date';
             }
 
+            // Use customerInfo if provided, otherwise fall back to vehicleData
+            const custCode = customerInfo?.customerCode || vehicleData.customerCode || 'Not available';
+            const custName = customerInfo?.customerName || vehicleData.customerName || 'Not available';
+            const payTerm = customerInfo?.paymentTerm || vehicleData.paymentTerm || 'Not available';
+
             vehicleContext = `
 ═══════════════════════════════════════
 CURRENT VEHICLE: ${vehicleData.regNo}
 ═══════════════════════════════════════
 CUSTOMER/OWNER INFORMATION:
-• Customer Code: ${vehicleData.customerCode || 'Not available'}
-• Customer Name: ${vehicleData.customerName || 'Not available'}
-• Payment Term: ${vehicleData.paymentTerm || 'Not available'}
+• Customer Code: ${custCode}
+• Customer Name: ${custName}
+• Payment Term: ${payTerm}
 
 SERVICE INFORMATION:
 • Next Service Date: ${formatDate(vehicleData.nextServiceDate)}${serviceOverdue ? ' ⚠️ OVERDUE!' : ''}
@@ -865,7 +877,10 @@ PREVIOUS CONTRACT (After Renewal):
 WARRANTY & CONTRACT TERMS (from Internal Remarks):
 ${vehicleData.internalRemarks || 'No additional warranty/term information available'}
 
-NOTE: The Internal Remarks above contain important contract details such as:
+DETAILED WARRANTY TERMS (from GB_VEHSPECANDCOMM):
+${vehicleData.vehSpecAndComm || 'No detailed warranty specification available'}
+
+NOTE: The Internal Remarks and Detailed Warranty Terms above contain important contract details such as:
 - Contract period (e.g., "06/04/2020-05/04/2023")
 - Service frequency (e.g., "12X AT EVERY INTERVAL OF 3 MONTHS")
 - What's included in the package (e.g., "Service & Repair of Air-Con, Brake Overhaul")

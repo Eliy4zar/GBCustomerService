@@ -1,5 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { VehicleService, AccidentWorkOrder, PartsEntitlementInfo } from '../../services/vehicleService';
+import { VehicleService, AccidentWorkOrder, PartsEntitlementInfo, CustomerInfo } from '../../services/vehicleService';
 import { AIService, ModeContext } from '../../services/aiService';
 import { DynamicQueryService } from '../../services/dynamicQueryService';
 import { CacheService } from '../../services/cacheService';
@@ -472,6 +472,7 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
         let vehicle = null;
         let accidentWorkOrders: AccidentWorkOrder[] = [];
         let partsEntitlement: PartsEntitlementInfo | null = null;
+        let customerInfo: CustomerInfo | null = null;
         if (vehicleReg) {
             console.log(`Searching for vehicle: ${vehicleReg} `);
             vehicle = await VehicleService.getVehicleDetails(vehicleReg);
@@ -487,6 +488,13 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
             if (partsKeywords.some(k => lowerQuery.includes(k))) {
                 partsEntitlement = await VehicleService.getPartsEntitlementAndConsumption(vehicleReg);
                 console.log(`Fetched parts entitlement for ${vehicleReg}:`, partsEntitlement ? 'found' : 'not found');
+            }
+
+            // Fetch customer/company info if query is about company, customer, or owner
+            const customerKeywords = ['company', 'customer', 'owner', 'who owns', 'belong to', 'registered to', 'pluspcustomer'];
+            if (customerKeywords.some(k => lowerQuery.includes(k))) {
+                customerInfo = await VehicleService.getCustomerInfo(vehicleReg);
+                console.log(`Fetched customer info for ${vehicleReg}:`, customerInfo ? 'found' : 'not found');
             }
         }
 
@@ -550,7 +558,9 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
                 }
 
                 // Standard/dynamic query - use AI response with vehicle data
-                const modeContext: ModeContext = partsEntitlement ? { partsEntitlement } : {};
+                const modeContext: ModeContext = {};
+                if (partsEntitlement) modeContext.partsEntitlement = partsEntitlement;
+                if (customerInfo) modeContext.customerInfo = customerInfo;
                 const aiResponse = await AIService.generateResponse(query, vehicle, conversationHistory, accidentWorkOrders, 'default', modeContext);
                 const responseData = {
                     message: aiResponse.message,

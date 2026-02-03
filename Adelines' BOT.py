@@ -268,9 +268,11 @@ gb_kardex = spark.sql("""
 print(f"GB_KARDEX records: {gb_kardex.count()}")
 
 # Load asset table - include GB_INTERNALREMARKS for warranty/term information
+# Also include GB_VEHSPECANDCOMM for detailed warranty terms
 asset = spark.sql("""
-    SELECT *, 
-           GB_INTERNALREMARKS as INTERNALREMARKS
+    SELECT *,
+           GB_INTERNALREMARKS as INTERNALREMARKS,
+           GB_VEHSPECANDCOMM as VEHSPECANDCOMM
     FROM asset
 """)
 print(f"asset records: {asset.count()}")
@@ -552,6 +554,8 @@ df_customer_service = (
         F.col("CL.gb_payterm").alias("PAYTERM"),
         # Internal remarks containing warranty/term information
         F.col("A.INTERNALREMARKS").alias("GB_INTERNALREMARKS"),
+        # Detailed warranty terms from GB_VEHSPECANDCOMM field
+        F.col("A.VEHSPECANDCOMM").alias("GB_VEHSPECANDCOMM"),
         # Total amount for SSE revenue calculation
         # Note: Using actlabcost + actmatcost + actservcost as total
         # Update this if different cost field is needed
@@ -658,6 +662,12 @@ try:
             PRINT 'Added TOTALAMOUNT column to GBCustomerService';
         END
 
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND name = 'GB_VEHSPECANDCOMM')
+        BEGIN
+            ALTER TABLE dbo.GBCustomerService ADD GB_VEHSPECANDCOMM NVARCHAR(MAX) NULL;
+            PRINT 'Added GB_VEHSPECANDCOMM column to GBCustomerService';
+        END
+
         IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND name = 'SERVICE_ENTITLEMENT')
         BEGIN
             ALTER TABLE dbo.GBCustomerService ADD SERVICE_ENTITLEMENT INT NULL;
@@ -752,6 +762,12 @@ try:
             PRINT 'Added TOTALAMOUNT column to staging_GBCustomerService';
         END
 
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND name = 'GB_VEHSPECANDCOMM')
+        BEGIN
+            ALTER TABLE dbo.staging_GBCustomerService ADD GB_VEHSPECANDCOMM NVARCHAR(MAX) NULL;
+            PRINT 'Added GB_VEHSPECANDCOMM column to staging_GBCustomerService';
+        END
+
         IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND name = 'SERVICE_ENTITLEMENT')
         BEGIN
             ALTER TABLE dbo.staging_GBCustomerService ADD SERVICE_ENTITLEMENT INT NULL;
@@ -823,7 +839,7 @@ try:
             "ASSETNUM", "WOCOMPLETEDDATE", "WO_DESCRIPTION", "NATUREOFCOMPLAINT", "STATUS",
             "WOMILEAGE", "LASTWOMILEAGE", "GB_CUSTOMERAGREEMENT", "GB_SALESMANCODE", "ENDDATE",
             "INSTALLDATE", "LASTSERVICEDATE", "UNIT_FREQUENCY", "METER_FREQUENCY", "CHANGEDATE",
-            "LASTSTARTDATE", "PMNUM", "GB_SERVICEPKGTYPE", "GK_DESCRIPTION", "CUSTOMER", "NAME", "PAYTERM", "GB_INTERNALREMARKS", "TOTALAMOUNT",
+            "LASTSTARTDATE", "PMNUM", "GB_SERVICEPKGTYPE", "GK_DESCRIPTION", "CUSTOMER", "NAME", "PAYTERM", "GB_INTERNALREMARKS", "GB_VEHSPECANDCOMM", "TOTALAMOUNT",
             "SERVICE_ENTITLEMENT", "SERVICE_USED", "PARTS_ENTITLEMENT", "PARTS_CONSUMED", "PREV_AGREEMENT_NUM", "PREV_CONTRACT_ENDDATE", "PREV_CONTRACT_TYPE"
         ).write.format("jdbc")
             .option("url", jdbc_url)
@@ -913,7 +929,7 @@ columns_needed = """
     GBEXTDWARENDDATE, GB_SERVICEPKGCOUNT, PMCOUNTER, DESCRIPTION,
     GB_LOCATION, INSTALLDATE, METER_FREQUENCY, FREQUENCY, PMNEXTDUEDATE,
     NATUREOFCOMPLAINT, WO_DESCRIPTION, PMNUM, GB_SERVICEPKGTYPE, GK_DESCRIPTION,
-    CUSTOMER, NAME, PAYTERM, GB_INTERNALREMARKS, TOTALAMOUNT, ENDDATE,
+    CUSTOMER, NAME, PAYTERM, GB_INTERNALREMARKS, GB_VEHSPECANDCOMM, TOTALAMOUNT, ENDDATE,
     SERVICE_ENTITLEMENT, SERVICE_USED, PARTS_ENTITLEMENT, PARTS_CONSUMED,
     PREV_AGREEMENT_NUM, PREV_CONTRACT_ENDDATE, PREV_CONTRACT_TYPE
 """
@@ -1127,6 +1143,7 @@ df_service_info = (
         F.col("NAME"),
         F.col("PAYTERM"),
         F.col("GB_INTERNALREMARKS").alias("InternalRemarks"),
+        F.col("GB_VEHSPECANDCOMM").alias("VehSpecAndComm"),
         F.col("ENDDATE").alias("ContractEndDate"),
         # Entitlement fields
         F.col("SERVICE_ENTITLEMENT"),
@@ -1345,6 +1362,8 @@ df_vehicle_service = (
         F.col("svc.PAYTERM").alias("PAYTERM"),
         # Internal remarks containing warranty/term information
         F.col("svc.InternalRemarks").alias("GB_INTERNALREMARKS"),
+        # Detailed warranty terms from GB_VEHSPECANDCOMM
+        F.col("svc.VehSpecAndComm").alias("GB_VEHSPECANDCOMM"),
         # Contract end date from PLUSPAGREEMENT
         F.col("svc.ContractEndDate").alias("CONTRACT_ENDDATE"),
         # Entitlement information from CAENTITLE
@@ -1406,6 +1425,12 @@ try:
         BEGIN
             ALTER TABLE dbo.GBVehicleNextService ADD GB_INTERNALREMARKS NVARCHAR(MAX) NULL;
             PRINT 'Added GB_INTERNALREMARKS column to GBVehicleNextService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBVehicleNextService') AND name = 'GB_VEHSPECANDCOMM')
+        BEGIN
+            ALTER TABLE dbo.GBVehicleNextService ADD GB_VEHSPECANDCOMM NVARCHAR(MAX) NULL;
+            PRINT 'Added GB_VEHSPECANDCOMM column to GBVehicleNextService';
         END
 
         IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBVehicleNextService') AND name = 'CONTRACT_ENDDATE')
