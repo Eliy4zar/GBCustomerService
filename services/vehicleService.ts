@@ -10,6 +10,26 @@ export interface AccidentWorkOrder {
     claimType: string | null;  // OD (Own Damage), TP (Third Party), WS (Windscreen)
 }
 
+export interface PartsEntitlementInfo {
+    agreement: string | null;
+    partsEntitlement: number;
+    partsConsumed: number;
+    partsBalance: number;
+    entitlementDetails: Array<{
+        description: string | null;
+        quantity: number;
+        usedQty: number;
+        balanceQty: number;
+    }>;
+    consumptionDetails: Array<{
+        workOrder: string;
+        itemNum: string;
+        description: string | null;
+        quantity: number;
+        transDate: Date | null;
+    }>;
+}
+
 // ============ CSE Mode Interfaces ============
 export interface CSEVehicleSummary {
     regNo: string;
@@ -845,6 +865,56 @@ WOCOMPLETEDDATE as date,
             score: finalScore,
             factors
         };
+    }
+
+    /**
+     * Get parts entitlement and consumption for a vehicle
+     * Uses synced data from GBVehicleNextService view (PARTS_ENTITLEMENT, PARTS_CONSUMED columns)
+     */
+    static async getPartsEntitlementAndConsumption(regNo: string): Promise<PartsEntitlementInfo | null> {
+        try {
+            // Query the synced view which has parts entitlement data from BOT.py pipeline
+            const query = `
+                SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+                SELECT TOP 1
+                    Vehicle,
+                    PARTS_ENTITLEMENT as partsEntitlement,
+                    PARTS_CONSUMED as partsConsumed,
+                    SERVICE_ENTITLEMENT as serviceEntitlement,
+                    SERVICE_USED as serviceUsed,
+                    ServicePackageCount,
+                    ServiceDoneCount,
+                    ServicePackageBalance
+                FROM GBVehicleNextService WITH(NOLOCK)
+                WHERE Vehicle = @regNo
+            `;
+
+            const result = await executeQuery(query, [
+                { name: 'regNo', type: sql.NVarChar, value: regNo }
+            ]);
+
+            if (!result || result.length === 0) {
+                console.log(`No vehicle found for registration: ${regNo}`);
+                return null;
+            }
+
+            const row = result[0];
+            const partsEntitlement = row.partsEntitlement || 0;
+            const partsConsumed = row.partsConsumed || 0;
+            const partsBalance = partsEntitlement - partsConsumed;
+
+            return {
+                agreement: null, // Agreement info not available in the synced view
+                partsEntitlement,
+                partsConsumed,
+                partsBalance: partsBalance >= 0 ? partsBalance : 0,
+                entitlementDetails: [], // Detailed breakdown not available in synced view
+                consumptionDetails: [] // Detailed consumption not available in synced view
+            };
+        } catch (error) {
+            console.error('Error fetching parts entitlement and consumption:', error);
+            return null;
+        }
     }
 }
 

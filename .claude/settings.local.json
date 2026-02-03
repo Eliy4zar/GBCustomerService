@@ -66,7 +66,16 @@
       "Bash(ls:*)",
       "mcp__filesystem__read_multiple_files",
       "Bash(pip3 install:*)",
-      "Bash(git show:*)"
+      "Bash(git show:*)",
+      "Bash(npm run retest:*)",
+      "Bash(node:*)",
+      "mcp__mssql_staging__connect_database",
+      "Bash(BASE_URL=http://localhost:3000 node:*)",
+      "mcp__mssql_staging__execute_query",
+      "Bash(lsof:*)",
+      "Bash(kill:*)",
+      "Bash(BASE_URL=http://localhost:3001 node scripts/test-questions.mjs:*)",
+      "Bash(BASE_URL=http://localhost:3001 node scripts/run-retests.mjs:*)"
     ],
     "deny": [],
     "ask": []

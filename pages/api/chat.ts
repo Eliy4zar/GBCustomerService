@@ -1,5 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { VehicleService, AccidentWorkOrder } from '../../services/vehicleService';
+import { VehicleService, AccidentWorkOrder, PartsEntitlementInfo } from '../../services/vehicleService';
 import { AIService, ModeContext } from '../../services/aiService';
 import { DynamicQueryService } from '../../services/dynamicQueryService';
 import { CacheService } from '../../services/cacheService';
@@ -471,6 +471,7 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
     try {
         let vehicle = null;
         let accidentWorkOrders: AccidentWorkOrder[] = [];
+        let partsEntitlement: PartsEntitlementInfo | null = null;
         if (vehicleReg) {
             console.log(`Searching for vehicle: ${vehicleReg} `);
             vehicle = await VehicleService.getVehicleDetails(vehicleReg);
@@ -480,6 +481,13 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
             // Fetch accident work orders for this vehicle
             accidentWorkOrders = await VehicleService.getAccidentWorkOrders(vehicleReg);
             console.log(`Found ${accidentWorkOrders.length} accident work orders for ${vehicleReg}`);
+
+            // Fetch parts entitlement and consumption data if query is about parts
+            const partsKeywords = ['parts consumption', 'parts entitlement', 'parts used', 'parts balance', 'how many parts', 'parts count'];
+            if (partsKeywords.some(k => lowerQuery.includes(k))) {
+                partsEntitlement = await VehicleService.getPartsEntitlementAndConsumption(vehicleReg);
+                console.log(`Fetched parts entitlement for ${vehicleReg}:`, partsEntitlement ? 'found' : 'not found');
+            }
         }
 
         // ============ AI MODE ============
@@ -542,7 +550,8 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
                 }
 
                 // Standard/dynamic query - use AI response with vehicle data
-                const aiResponse = await AIService.generateResponse(query, vehicle, conversationHistory, accidentWorkOrders);
+                const modeContext: ModeContext = partsEntitlement ? { partsEntitlement } : {};
+                const aiResponse = await AIService.generateResponse(query, vehicle, conversationHistory, accidentWorkOrders, 'default', modeContext);
                 const responseData = {
                     message: aiResponse.message,
                     vehicleReg: vehicle?.regNo,

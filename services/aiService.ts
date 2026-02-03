@@ -8,7 +8,8 @@ import {
     OutstandingJob,
     CustomerSummary,
     FleetVehicle,
-    RenewalScore
+    RenewalScore,
+    PartsEntitlementInfo
 } from './vehicleService';
 
 // Mode types for different interaction contexts
@@ -23,6 +24,7 @@ export interface ModeContext {
     customerSummary?: CustomerSummary;
     fleetVehicles?: FleetVehicle[];
     renewalScore?: RenewalScore;
+    partsEntitlement?: PartsEntitlementInfo;
 }
 
 const openai = new OpenAI({
@@ -522,7 +524,7 @@ export class AIService {
             vehicleContext = this.buildSSEContext(modeContext);
         } else {
             // Default mode - original behavior
-            vehicleContext = this.buildDefaultVehicleContext(vehicleData, accidentWorkOrders);
+            vehicleContext = this.buildDefaultVehicleContext(vehicleData, accidentWorkOrders, modeContext?.partsEntitlement);
         }
 
         // Build messages with conversation history
@@ -765,7 +767,7 @@ Use this information to help the SSE identify renewal opportunities and provide 
     }
 
     // Build default vehicle context (original behavior)
-    static buildDefaultVehicleContext(vehicleData: VehicleInfo | null, accidentWorkOrders: AccidentWorkOrder[] = []): string {
+    static buildDefaultVehicleContext(vehicleData: VehicleInfo | null, accidentWorkOrders: AccidentWorkOrder[] = [], partsEntitlement?: PartsEntitlementInfo): string {
         let vehicleContext = '';
         if (vehicleData) {
             const formatDate = (date: Date | string | null | undefined) => {
@@ -881,9 +883,13 @@ BATTERY STATUS:
 
 ACCIDENT WORK ORDER HISTORY (Parts Count):
 ${this.formatAccidentHistory(accidentWorkOrders)}
+
+PARTS CONSUMPTION vs ENTITLEMENT:
+${this.formatPartsEntitlement(partsEntitlement)}
 ═══════════════════════════════════════
 USE THIS DATA to answer questions about this vehicle. The user is asking about THIS vehicle.
-IMPORTANT: If last service date is "not recorded", tell the user the date is not available in the system but mention how many services have been completed.`;
+IMPORTANT: If last service date is "not recorded", tell the user the date is not available in the system but mention how many services have been completed.
+IMPORTANT: For parts consumption questions, use the PARTS CONSUMPTION vs ENTITLEMENT section above which contains detailed data from work orders.`;
         } else {
             vehicleContext = `
 ═══════════════════════════════════════
@@ -960,6 +966,51 @@ No vehicle registration provided yet. If the user asks about their vehicle's ser
             const partsText = wo.partsCount === 1 ? '1 part replaced' : `${wo.partsCount} parts replaced`;
             return `• WO#${wo.workOrder} (${formatDate(wo.completedDate)}) - ${claimInfo} - ${partsText}`;
         }).join('\n');
+    }
+
+    // Format parts entitlement and consumption for AI context
+    static formatPartsEntitlement(partsEntitlement?: PartsEntitlementInfo): string {
+        if (!partsEntitlement) {
+            return 'Parts entitlement data not available for this vehicle.';
+        }
+
+        const formatDate = (date: Date | string | null | undefined) => {
+            if (!date) return 'N/A';
+            const d = new Date(date);
+            return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        };
+
+        let result = '';
+
+        // Summary
+        result += `Agreement: ${partsEntitlement.agreement || 'N/A'}\n`;
+        result += `Total Parts Entitlement: ${partsEntitlement.partsEntitlement}\n`;
+        result += `Parts Consumed: ${partsEntitlement.partsConsumed}\n`;
+        result += `Parts Balance: ${partsEntitlement.partsBalance}\n`;
+
+        // Entitlement details
+        if (partsEntitlement.entitlementDetails.length > 0) {
+            result += '\nEntitlement Breakdown:\n';
+            for (const item of partsEntitlement.entitlementDetails) {
+                result += `• ${item.description || 'Parts'}: ${item.usedQty}/${item.quantity} used (${item.balanceQty} remaining)\n`;
+            }
+        }
+
+        // Recent consumption details (show last 10)
+        if (partsEntitlement.consumptionDetails.length > 0) {
+            result += '\nRecent Parts Consumption (from Work Orders):\n';
+            const recentItems = partsEntitlement.consumptionDetails.slice(0, 10);
+            for (const item of recentItems) {
+                result += `• WO#${item.workOrder} (${formatDate(item.transDate)}): ${item.description || item.itemNum} x${item.quantity}\n`;
+            }
+            if (partsEntitlement.consumptionDetails.length > 10) {
+                result += `... and ${partsEntitlement.consumptionDetails.length - 10} more items\n`;
+            }
+        } else {
+            result += '\nNo recent parts consumption records found.\n';
+        }
+
+        return result;
     }
 
     // Quick intent classification
