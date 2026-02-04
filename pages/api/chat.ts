@@ -496,6 +496,45 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
                 customerInfo = await VehicleService.getCustomerInfo(vehicleReg);
                 console.log(`Fetched customer info for ${vehicleReg}:`, customerInfo ? 'found' : 'not found');
             }
+
+            // ============ WARRANTY QUERY HANDLER ============
+            // Handle warranty queries directly using GB_VEHSPECANDCOMM data
+            const warrantyKeywords = ['warranty', 'wty', 'guarantee', 'coverage', 'under warranty'];
+            if (warrantyKeywords.some(k => lowerQuery.includes(k))) {
+                console.log('Handling warranty query with GB_VEHSPECANDCOMM data');
+
+                // Determine warranty status
+                const warrantyDate = vehicle.warrantyExtendDate || vehicle.warrantyEndDate;
+                const now = new Date();
+                let warrantyStatus = '';
+
+                if (warrantyDate) {
+                    const expiryDate = new Date(warrantyDate);
+                    const isExpired = expiryDate < now;
+                    const formattedDate = expiryDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+                    const warrantyType = vehicle.warrantyExtendDate ? 'extended warranty' : 'warranty';
+
+                    warrantyStatus = isExpired
+                        ? `Your vehicle ${vehicle.regNo}'s ${warrantyType} has expired on ${formattedDate}.`
+                        : `Yes, your vehicle ${vehicle.regNo} is under ${warrantyType} until ${formattedDate}.`;
+                } else {
+                    warrantyStatus = `Warranty date information is not available for vehicle ${vehicle.regNo}.`;
+                }
+
+                // Include detailed warranty terms from GB_VEHSPECANDCOMM
+                let responseMessage = warrantyStatus;
+                if (vehicle.vehSpecAndComm) {
+                    responseMessage += `\n\n**Warranty Terms & Conditions:**\n${vehicle.vehSpecAndComm}`;
+                }
+
+                return res.status(200).json({
+                    message: responseMessage,
+                    vehicleReg: vehicle.regNo,
+                    aiPowered: false,
+                    suggestions: ['Service package balance', 'Next service date', 'Contact support']
+                });
+            }
+            // ============ END WARRANTY QUERY HANDLER ============
         }
 
         // ============ AI MODE ============
@@ -694,9 +733,18 @@ Need more details? Ask about warranty, repairs, battery, or contact info.`;
             }
             const isExpired = warranty.date < new Date();
             const warrantyType = warranty.isExtended ? 'extended warranty' : 'warranty';
-            return respond(isExpired
+
+            // Build response with warranty status
+            let warrantyResponse = isExpired
                 ? `Your vehicle's ${warrantyType} expired on ${formatDate(warranty.date)}.`
-                : `Yes, your vehicle ${vehicle.regNo} is under ${warrantyType} until ${formatDate(warranty.date)}.`);
+                : `Yes, your vehicle ${vehicle.regNo} is under ${warrantyType} until ${formatDate(warranty.date)}.`;
+
+            // Add detailed warranty terms from GB_VEHSPECANDCOMM if available
+            if (vehicle.vehSpecAndComm) {
+                warrantyResponse += `\n\nWarranty Details:\n${vehicle.vehSpecAndComm}`;
+            }
+
+            return respond(warrantyResponse);
         }
 
         // 5 & 7. Service Package
