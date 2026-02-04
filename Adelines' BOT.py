@@ -1,4 +1,3 @@
-from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.window import Window
 from pyspark.sql.types import TimestampType
@@ -6,8 +5,8 @@ from notebookutils import mssparkutils
 import pyodbc
 from datetime import datetime
 
-# Initialize Spark session
-spark = SparkSession.builder.getOrCreate()
+# Note: In managed Spark environments (Synapse/Fabric), 'spark' is pre-initialized
+# Do NOT call SparkSession.builder.getOrCreate() - it will cause "Promise already completed" error
 
 # Azure SQL Connection Configuration
 sql_server = "azstgd01v.database.windows.net"
@@ -294,17 +293,18 @@ print(f"pluspcustomer records: {pluspcustomer.count()}")
 
 # Load PLUSPAGREEMENT table for contract end dates
 # This table contains ENDDATE for service agreements
+# Note: Column names are 'agreement' (not agreementnum) and 'orgid' (not siteid)
 try:
     pluspagreement = spark.sql("""
         SELECT
-            agreementnum,
-            siteid,
+            agreement as agreementnum,
+            orgid as siteid,
             enddate as CONTRACT_ENDDATE,
             startdate as CONTRACT_STARTDATE,
             description as CONTRACT_DESCRIPTION,
             status as CONTRACT_STATUS
         FROM pluspagreement
-        WHERE UPPER(siteid) IN ('GBE', 'MV')
+        WHERE UPPER(orgid) IN ('GBE', 'MV')
     """)
     print(f"pluspagreement records: {pluspagreement.count()}")
     pluspagreement_available = True
@@ -325,19 +325,20 @@ except Exception as e:
 
 # Load CAENTITLE table for entitlement information (parts/service counts)
 # This table tracks service entitlements and parts consumption per agreement
+# Note: Column names are 'agreement' (not agreementnum), 'entitlement' (not entitlementid)
+# Uses laborhrs/usedhrs for service tracking and quantity/usedqty for parts tracking
 try:
     caentitle = spark.sql("""
         SELECT
-            agreementnum,
+            agreement as agreementnum,
             siteid,
-            entitlementid,
+            entitlement as entitlementid,
             description as ENTITLE_DESCRIPTION,
-            entitletype,
-            maxuses as ENTITLE_MAXUSES,
-            currentuses as ENTITLE_CURRENTUSES,
-            maxqty as ENTITLE_MAXQTY,
-            currentqty as ENTITLE_CURRENTQTY,
-            status as ENTITLE_STATUS
+            opscode as entitletype,
+            laborhrs as ENTITLE_MAXUSES,
+            usedhrs as ENTITLE_CURRENTUSES,
+            quantity as ENTITLE_MAXQTY,
+            usedqty as ENTITLE_CURRENTQTY
         FROM caentitle
         WHERE UPPER(siteid) IN ('GBE', 'MV')
     """)
@@ -353,11 +354,10 @@ except Exception as e:
         StructField("entitlementid", StringType(), True),
         StructField("ENTITLE_DESCRIPTION", StringType(), True),
         StructField("entitletype", StringType(), True),
-        StructField("ENTITLE_MAXUSES", IntegerType(), True),
-        StructField("ENTITLE_CURRENTUSES", IntegerType(), True),
+        StructField("ENTITLE_MAXUSES", DecimalType(18, 2), True),
+        StructField("ENTITLE_CURRENTUSES", DecimalType(18, 2), True),
         StructField("ENTITLE_MAXQTY", DecimalType(18, 2), True),
-        StructField("ENTITLE_CURRENTQTY", DecimalType(18, 2), True),
-        StructField("ENTITLE_STATUS", StringType(), True)
+        StructField("ENTITLE_CURRENTQTY", DecimalType(18, 2), True)
     ])
     caentitle = spark.createDataFrame([], empty_schema)
     caentitle_available = False
@@ -1633,7 +1633,7 @@ print("Releasing Spark resources...")
 # Clear all cached DataFrames
 spark.catalog.clearCache()
 
-# Stop Spark session to release pool resources
-spark.stop()
+# Note: Do NOT call spark.stop() in managed environments (Synapse/Fabric)
+# The session is shared and managed by the platform
 
-print("Spark session stopped. Notebook complete.")
+print("Notebook complete.")
