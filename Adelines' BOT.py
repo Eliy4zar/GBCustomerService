@@ -291,9 +291,10 @@ print(f"pmmeter records: {pmmeter.count()}")
 pluspcustomer = spark.sql("SELECT * FROM pluspcustomer")
 print(f"pluspcustomer records: {pluspcustomer.count()}")
 
-# Load PLUSPAGREEMENT table for contract end dates
+# Load PLUSPAGREEMENT table for contract end dates and service contract info
 # This table contains ENDDATE for service agreements
 # Note: Column names are 'agreement' (not agreementnum) and 'orgid' (not siteid)
+# gb_agreementtype indicates the type of agreement (SERVICE, LEASE, etc.)
 try:
     pluspagreement = spark.sql("""
         SELECT
@@ -301,8 +302,7 @@ try:
             orgid as siteid,
             enddate as CONTRACT_ENDDATE,
             startdate as CONTRACT_STARTDATE,
-            description as CONTRACT_DESCRIPTION,
-            status as CONTRACT_STATUS
+            description as CONTRACT_DESCRIPTION
         FROM pluspagreement
         WHERE UPPER(orgid) IN ('GBE', 'MV')
     """)
@@ -317,8 +317,7 @@ except Exception as e:
         StructField("siteid", StringType(), True),
         StructField("CONTRACT_ENDDATE", DateType(), True),
         StructField("CONTRACT_STARTDATE", DateType(), True),
-        StructField("CONTRACT_DESCRIPTION", StringType(), True),
-        StructField("CONTRACT_STATUS", StringType(), True)
+        StructField("CONTRACT_DESCRIPTION", StringType(), True)
     ])
     pluspagreement = spark.createDataFrame([], empty_schema)
     pluspagreement_available = False

@@ -535,6 +535,66 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
                 });
             }
             // ============ END WARRANTY QUERY HANDLER ============
+
+            // ============ SERVICE CONTRACT QUERY HANDLER ============
+            // Handle service contract queries using CONTRACT_ENDDATE and service package info
+            // Note: AGREEMENT_TYPE and CONTRACT_STATUS fields will be added in future BOT.py sync
+            const serviceContractKeywords = ['service contract', 'under contract', 'any contract', 'has contract', 'maintenance contract', 'service agreement'];
+            if (serviceContractKeywords.some(k => lowerQuery.includes(k))) {
+                console.log('Handling service contract query');
+
+                const contractEndDate = vehicle.contractEndDate ? new Date(vehicle.contractEndDate) : null;
+                const now = new Date();
+                let responseMessage = '';
+
+                // Determine service contract status based on available data
+                // A vehicle has a service contract if it has contract end date and service package
+                const hasServicePackage = vehicle.servicePackageTotal > 0;
+
+                if (contractEndDate && hasServicePackage) {
+                    const isExpired = contractEndDate < now;
+                    const formattedEndDate = contractEndDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+                    if (isExpired) {
+                        responseMessage = `Your vehicle ${vehicle.regNo} had a service contract that expired on ${formattedEndDate}.`;
+                    } else {
+                        responseMessage = `Yes, your vehicle ${vehicle.regNo} is under a service contract until ${formattedEndDate}.`;
+                    }
+
+                    // Add service package details
+                    responseMessage += `\n\n**Service Package Details:**`;
+                    responseMessage += `\n• Total Services: ${vehicle.servicePackageTotal}`;
+                    responseMessage += `\n• Services Used: ${vehicle.servicePackageUsed}`;
+                    responseMessage += `\n• Services Remaining: ${vehicle.servicePackageRemaining}`;
+
+                } else if (hasServicePackage) {
+                    // Has service package but no contract end date
+                    responseMessage = `Your vehicle ${vehicle.regNo} has a service package.`;
+                    responseMessage += `\n\n**Service Package Details:**`;
+                    responseMessage += `\n• Total Services: ${vehicle.servicePackageTotal}`;
+                    responseMessage += `\n• Services Used: ${vehicle.servicePackageUsed}`;
+                    responseMessage += `\n• Services Remaining: ${vehicle.servicePackageRemaining}`;
+
+                } else if (contractEndDate) {
+                    // Has contract end date but no service package
+                    const isExpired = contractEndDate < now;
+                    const formattedEndDate = contractEndDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+                    responseMessage = isExpired
+                        ? `Your vehicle ${vehicle.regNo} had a contract that expired on ${formattedEndDate}.`
+                        : `Your vehicle ${vehicle.regNo} has a contract until ${formattedEndDate}.`;
+
+                } else {
+                    responseMessage = `No service contract information found for vehicle ${vehicle.regNo}. Please contact the General Hotline at 6864 0698 for more details.`;
+                }
+
+                return res.status(200).json({
+                    message: responseMessage,
+                    vehicleReg: vehicle.regNo,
+                    aiPowered: false,
+                    suggestions: ['Warranty status', 'Service package balance', 'Contact support']
+                });
+            }
+            // ============ END SERVICE CONTRACT QUERY HANDLER ============
         }
 
         // ============ AI MODE ============
