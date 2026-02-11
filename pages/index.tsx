@@ -14,6 +14,30 @@ interface ConversationMessage {
     content: string;
 }
 
+function renderMessageText(text: string) {
+    // Match URLs or Singapore phone numbers (4 digits + space + 4 digits)
+    const combinedRegex = /(https?:\/\/[^\s]+|\b\d{4}\s\d{4}\b)/g;
+    const parts = text.split(combinedRegex);
+    return parts.map((part, i) => {
+        if (/^https?:\/\//.test(part)) {
+            return (
+                <a key={i} href={part} target="_blank" rel="noopener noreferrer" style={{ color: '#2563eb', textDecoration: 'underline', wordBreak: 'break-all' }}>
+                    {part}
+                </a>
+            );
+        }
+        if (/^\d{4}\s\d{4}$/.test(part)) {
+            const tel = part.replace(/\s/g, '');
+            return (
+                <a key={i} href={`tel:+65${tel}`} style={{ color: '#2563eb', textDecoration: 'underline' }}>
+                    {part}
+                </a>
+            );
+        }
+        return <span key={i}>{part}</span>;
+    });
+}
+
 export default function Home() {
     const [messages, setMessages] = useState<Message[]>([
         {
@@ -161,7 +185,7 @@ export default function Home() {
                                 </div>
                                 <div className={styles.messageContent}>
                                     <div className={styles.text}>
-                                        {msg.text}
+                                        {renderMessageText(msg.text)}
                                     </div>
                                     {/* Suggestion chips */}
                                     {msg.sender === 'bot' && msg.suggestions && msg.suggestions.length > 0 && idx === messages.length - 1 && (

@@ -123,6 +123,16 @@
   border-top-left-radius: 0;
 }
 
+.messageRow.bot .text a {
+  color: #2563eb;
+  text-decoration: underline;
+  word-break: break-all;
+}
+
+.messageRow.bot .text a:hover {
+  color: #1d4ed8;
+}
+
 .inputArea {
   padding: 1rem;
   border-top: 1px solid #e5e7eb;
