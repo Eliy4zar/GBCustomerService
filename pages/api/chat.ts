@@ -597,6 +597,15 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
             // ============ END SERVICE CONTRACT QUERY HANDLER ============
         }
 
+        // ============ BOOKING (handle before AI to ensure both links always appear) ============
+        if (checkIntent(lowerQuery, intents.booking)) {
+            return res.status(200).json({
+                message: "To book a service appointment:\n\nBooking Hotline: 6864 0698\n\nOnline Booking:\n\nFUSO: https://www.goldbell.com.sg/service-booking-fuso/\n\nFIAT: https://www.goldbell.com.sg/service-booking-fiat-professional/",
+                vehicleReg: vehicle?.regNo,
+                suggestions: ['Service package', 'Warranty status', 'Workshop locations']
+            });
+        }
+
         // ============ AI MODE ============
         // If AI is enabled, use intelligent query handling
         if (useAI) {
