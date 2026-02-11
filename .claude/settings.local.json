@@ -76,7 +76,12 @@
       "Bash(kill:*)",
       "Bash(BASE_URL=http://localhost:3001 node scripts/test-questions.mjs:*)",
       "Bash(BASE_URL=http://localhost:3001 node scripts/run-retests.mjs:*)",
-      "Bash(xargs kill:*)"
+      "Bash(xargs kill:*)",
+      "mcp__mcp-gateway__gateway_execute_code",
+      "mcp__plugin_enterprise-data-platform_mssql-sandbox-prod__execute_query",
+      "mcp__plugin_enterprise-data-platform_mssql-sandbox-prod__connect_database",
+      "mcp__mssql_prod__connection_status",
+      "WebSearch"
     ],
     "deny": [],
     "ask": []

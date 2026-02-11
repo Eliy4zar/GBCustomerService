@@ -27,6 +27,7 @@ export interface ModeContext {
     renewalScore?: RenewalScore;
     partsEntitlement?: PartsEntitlementInfo;
     customerInfo?: CustomerInfo;
+    salesman?: string | null;
 }
 
 const openai = new OpenAI({
@@ -100,9 +101,11 @@ After mileage → "Want me to check when your next service is due?"
 
 Correct obvious typos silently and answer the question
 
-7. BE CONVERSATIONAL: Don't be robotic. Use natural language. It's okay to say "Sure!" or "Great question!"
+7. NEVER HALLUCINATE NUMBERS: Always use the EXACT values from the vehicle data provided. Never guess, round, or change any numbers for months, km, mileage, dates, service counts, or intervals. If the data says "3 Months", say 3 months - not 4.
 
-8. FORMATTING RULES - VERY IMPORTANT:
+8. BE CONVERSATIONAL: Don't be robotic. Use natural language. It's okay to say "Sure!" or "Great question!"
+
+9. FORMATTING RULES - VERY IMPORTANT:
 DO NOT use markdown formatting (no **, no *, no #, no bullet points with -)
 
 Use plain text only - the chat interface does not render markdown
@@ -130,7 +133,7 @@ Example good format:
 
       Let me know if you need more details!"
 
-9. SMART RESPONSES:
+10. SMART RESPONSES:
 If warranty expired → Mention they can contact Nancy Lim for renewal options
 
 If service is overdue → Politely note they should book soon
@@ -307,20 +310,30 @@ Is there anything else you'd like to know?"
 WARRANTY & CONTRACT TERMS:
 "Here are the warranty and contract terms for vehicle YR1772H:
 
-Contract Period: 06/04/2020 - 05/04/2023
+Factory Warranty: 5 Years or 500,000 km (BTB)
 
-Service Frequency: 12X at every interval of 3 months
+Package Type: MCP (Maintenance & Component Package)
 
-Package Type: CMP - After Market Part
+Contract Period: 01/11/2021 to 31/10/2028
+
+Service Frequency: 24 services at every interval of 3 Months / 30,000 KM
+
+Services Used: 14 of 24 (10 remaining)
+
+Parts Entitlement: 5 of 12 consumed
 
 What's Included:
-- Service & Repair of Air-Con
-- Brake Overhaul (Front & Rear) - Limited 2 changes per contract
-- Clutch Overhaul - Limited 2 changes per contract
-- Flywheel Assy - Limited 1 change per contract
-- Radiator Assy - Limited 1 change per contract
+Service & Repair of Air-Con
+Brake Overhaul (Front & Rear) - Limited 2 changes per contract
+Clutch Overhaul - Limited 2 changes per contract
 
 Would you like to know more about your service schedule or package balance?"
+
+PACKAGE TYPE ABBREVIATIONS (always explain these to the customer):
+PMP = Preventive Maintenance Package
+PMS = Preventive Maintenance Service
+CMP = Comprehensive Maintenance Package
+MCP = Maintenance & Component Package
 
 SERVICE INTERVAL:
 "The service interval for your vehicle YR1772H is:
@@ -531,7 +544,7 @@ export class AIService {
             vehicleContext = this.buildSSEContext(modeContext);
         } else {
             // Default mode - original behavior
-            vehicleContext = this.buildDefaultVehicleContext(vehicleData, accidentWorkOrders, modeContext?.partsEntitlement, modeContext?.customerInfo);
+            vehicleContext = this.buildDefaultVehicleContext(vehicleData, accidentWorkOrders, modeContext?.partsEntitlement, modeContext?.customerInfo, modeContext?.salesman);
         }
 
         // Build messages with conversation history
@@ -666,7 +679,7 @@ PREVIOUS CONTRACT (After Renewal):
 
 COMPLIANCE STATUS:
 • Last Service: ${formatDate(summary.lastServiceDate)} at ${summary.lastServiceMileage?.toLocaleString() ?? 'N/A'} km
-• Next Due: ${formatDate(summary.nextServiceDate)} at ${summary.nextServiceMileage?.toLocaleString() ?? 'N/A'} km
+• Next Due: ${formatDate(compliance?.nextServiceDate ?? summary.nextServiceDate)} at ${(compliance?.nextServiceMileage ?? summary.nextServiceMileage)?.toLocaleString() ?? 'N/A'} km
 • Status: ${complianceText}
 • Service Type: ${summary.serviceType || 'Standard service'}
 
@@ -774,7 +787,7 @@ Use this information to help the SSE identify renewal opportunities and provide 
     }
 
     // Build default vehicle context (original behavior)
-    static buildDefaultVehicleContext(vehicleData: VehicleInfo | null, accidentWorkOrders: AccidentWorkOrder[] = [], partsEntitlement?: PartsEntitlementInfo, customerInfo?: CustomerInfo): string {
+    static buildDefaultVehicleContext(vehicleData: VehicleInfo | null, accidentWorkOrders: AccidentWorkOrder[] = [], partsEntitlement?: PartsEntitlementInfo, customerInfo?: CustomerInfo, salesman?: string | null): string {
         let vehicleContext = '';
         if (vehicleData) {
             const formatDate = (date: Date | string | null | undefined) => {
@@ -805,8 +818,37 @@ Use this information to help the SSE identify renewal opportunities and provide 
                 ? (warrantyExpired ? `EXPIRED on ${formatDate(effectiveWarrantyDate)}` : `${warrantyType} valid until ${formatDate(effectiveWarrantyDate)}`)
                 : 'Not available';
 
-            // Check if service is overdue
-            const serviceOverdue = vehicleData.nextServiceDate && new Date(vehicleData.nextServiceDate) < new Date();
+            // Fix stale NextServiceDate: if it's before LastServiceDate, recalculate
+            const now = new Date();
+            let effectiveNextSvcDate = vehicleData.nextServiceDate ? new Date(vehicleData.nextServiceDate) : null;
+            let effectiveNextSvcMileage = vehicleData.nextServiceMileage;
+            const lastSvcDate = vehicleData.lastServiceDate ? new Date(vehicleData.lastServiceDate) : null;
+
+            if (effectiveNextSvcDate && lastSvcDate && effectiveNextSvcDate < lastSvcDate) {
+                // NextServiceDate is stale - recalculate from last service + interval
+                const intervalMatch = (vehicleData.serviceInterval || vehicleData.interval || '').match(/(\d+)\s*months?/i);
+                const kmMatch = (vehicleData.serviceInterval || vehicleData.interval || '').match(/([\d,]+)\s*km/i);
+                if (intervalMatch) {
+                    const recalc = new Date(lastSvcDate);
+                    recalc.setMonth(recalc.getMonth() + parseInt(intervalMatch[1]));
+                    effectiveNextSvcDate = recalc;
+                }
+                if (kmMatch && vehicleData.lastMileage) {
+                    effectiveNextSvcMileage = vehicleData.lastMileage + parseInt(kmMatch[1].replace(/,/g, ''));
+                }
+            }
+
+            const serviceOverdue = effectiveNextSvcDate && effectiveNextSvcDate < now;
+            let overdueInfo = 'ON TRACK';
+            if (serviceOverdue && effectiveNextSvcDate) {
+                const overdueDays = Math.floor((now.getTime() - effectiveNextSvcDate.getTime()) / (1000 * 60 * 60 * 24));
+                overdueInfo = `OVERDUE by ${overdueDays} days`;
+            }
+            // Check overdue by MILEAGE
+            if (effectiveNextSvcMileage && vehicleData.currentMileage && vehicleData.currentMileage > effectiveNextSvcMileage) {
+                const overdueKm = vehicleData.currentMileage - effectiveNextSvcMileage;
+                overdueInfo += (overdueInfo.includes('OVERDUE') ? ` AND ${overdueKm.toLocaleString()} km` : `OVERDUE by ${overdueKm.toLocaleString()} km`);
+            }
 
             // Format battery status
             const batteryStatus = vehicleData.batteryReplaced === 'Yes'
@@ -824,24 +866,51 @@ Use this information to help the SSE identify renewal opportunities and provide 
                 lastServiceInfo = 'No services completed yet';
             }
 
-            // Check if repair was done on the same date as last service
+            // Check if repair was done during or around the last service visit
             let repairDuringLastService = '';
-            if (vehicleData.lastServiceDate && vehicleData.lastRepairDate) {
-                const lastServiceDateStr = formatDate(vehicleData.lastServiceDate);
-                const lastRepairDateStr = formatDate(vehicleData.lastRepairDate);
-                if (lastServiceDateStr === lastRepairDateStr && vehicleData.lastRepairDescription) {
-                    repairDuringLastService = `YES - Repair done on same date: ${vehicleData.lastRepairDescription}`;
+            if (vehicleData.lastServiceDate) {
+                const lastSvcTime = new Date(vehicleData.lastServiceDate).getTime();
+                const repairParts: string[] = [];
+
+                // Check lastRepairDate (within 7 days of last service)
+                if (vehicleData.lastRepairDate && vehicleData.lastRepairDescription) {
+                    const repairTime = new Date(vehicleData.lastRepairDate).getTime();
+                    const daysDiff = Math.abs(repairTime - lastSvcTime) / (1000 * 60 * 60 * 24);
+                    if (daysDiff <= 7) {
+                        repairParts.push(vehicleData.lastRepairDescription);
+                    }
+                }
+
+                // Also check recentRepairs for entries around the same date
+                if (vehicleData.recentRepairs) {
+                    const repairs = vehicleData.recentRepairs.split(' | ');
+                    for (const repair of repairs) {
+                        // Try to extract date from repair entry (formats: "dd.mm.yyyy:", "dd/mm/yyyy", "dd-mm-yyyy")
+                        const dateMatch = repair.match(/(\d{1,2})[.\/\-](\d{1,2})[.\/\-](\d{4})/);
+                        if (dateMatch) {
+                            const repairDate = new Date(parseInt(dateMatch[3]), parseInt(dateMatch[2]) - 1, parseInt(dateMatch[1]));
+                            const daysDiff = Math.abs(repairDate.getTime() - lastSvcTime) / (1000 * 60 * 60 * 24);
+                            if (daysDiff <= 7 && !repairParts.includes(repair.trim())) {
+                                repairParts.push(repair.trim());
+                            }
+                        }
+                    }
+                }
+
+                if (repairParts.length > 0) {
+                    repairDuringLastService = `YES - Other jobs done during/around last service visit:\n${repairParts.join('\n')}`;
                 } else {
-                    repairDuringLastService = 'No repair work was done during the last service visit';
+                    repairDuringLastService = 'No other repair work found during the last service visit';
                 }
             } else {
-                repairDuringLastService = 'No repair records found for the last service date';
+                repairDuringLastService = 'No service date records available';
             }
 
             // Use customerInfo if provided, otherwise fall back to vehicleData
             const custCode = customerInfo?.customerCode || vehicleData.customerCode || 'Not available';
             const custName = customerInfo?.customerName || vehicleData.customerName || 'Not available';
             const payTerm = customerInfo?.paymentTerm || vehicleData.paymentTerm || 'Not available';
+            const salesmanName = salesman || 'Not available';
 
             vehicleContext = `
 ═══════════════════════════════════════
@@ -851,13 +920,15 @@ CUSTOMER/OWNER INFORMATION:
 • Customer Code: ${custCode}
 • Customer Name: ${custName}
 • Payment Term: ${payTerm}
+• Salesman: ${salesmanName}
 
 SERVICE INFORMATION:
-• Next Service Date: ${formatDate(vehicleData.nextServiceDate)}${serviceOverdue ? ' ⚠️ OVERDUE!' : ''}
+• Next Service Date: ${formatDate(effectiveNextSvcDate)}${serviceOverdue ? ' ⚠️ OVERDUE!' : ''}
 • Next Service Type: ${vehicleData.serviceType || 'Scheduled service'} (this is just the service package NAME, ignore the KM in this name)
-• NEXT SERVICE DUE AT MILEAGE: ${vehicleData.nextServiceMileage?.toLocaleString() ?? 'N/A'} km ← USE THIS for "when is next service" questions
-• Service Interval: ${vehicleData.serviceInterval || vehicleData.interval || 'Standard'}
+• NEXT SERVICE DUE AT MILEAGE: ${effectiveNextSvcMileage?.toLocaleString() ?? 'N/A'} km ← USE THIS for "when is next service" questions
+• Service Interval: ${vehicleData.serviceInterval || vehicleData.interval || 'Standard'} ← ALWAYS use this EXACT interval value. NEVER change or round these numbers.
 • Current Mileage: ${vehicleData.currentMileage?.toLocaleString() ?? 'N/A'} km
+• COMPLIANCE STATUS: ${overdueInfo} ← ALWAYS use this EXACT value for overdue status. NEVER calculate overdue days yourself.
 • Last Service: ${lastServiceInfo}
 • REPAIR DURING LAST SERVICE: ${repairDuringLastService}
 • Assigned Workshop: ${vehicleData.location || 'Not assigned'}
@@ -887,6 +958,13 @@ NOTE: The Internal Remarks and Detailed Warranty Terms above contain important c
 - Package type (e.g., "CMP - AFTER MARKET PART", "PMP", "PMS")
 - Special notes and limitations
 Use this information to answer questions about warranty terms, what's covered, service intervals, and contract details.
+
+CRITICAL RULES:
+1. For service frequency/interval, ALWAYS use the EXACT values from the "Service Interval" field above. Do NOT guess, round, or infer different numbers. If Service Interval says "3 Months / 30,000 KM", you MUST say 3 months and 30,000 km - never change these numbers.
+2. For overdue/compliance status, ALWAYS use the COMPLIANCE STATUS field above. NEVER calculate overdue days yourself. If it says "ON TRACK", the vehicle is NOT overdue.
+3. When mentioning package type (PMP/PMS/CMP/MCP), always explain what the abbreviation means.
+4. When answering about contracts, always include: factory warranty (from Internal Remarks), package type, contract period, service frequency, parts entitlement, and services used/remaining.
+5. Factory warranty info like "FACTORY WARRANTY- 5 Years Or 500,000km" from Internal Remarks should be shown as "Factory Warranty: 5 Years or 500,000 km (BTB)" where BTB means Bumper-to-Bumper.
 
 REPAIR HISTORY:
 • Last Repair Date: ${formatDate(vehicleData.lastRepairDate)}

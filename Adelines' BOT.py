@@ -519,6 +519,7 @@ df_customer_service = (
         F.col("GK.mileage").alias("LASTWOMILEAGE"),
         F.col("A.gb_customeragreement").alias("GB_CUSTOMERAGREEMENT"),
         F.col("WO.gb_salesmancode").alias("GB_SALESMANCODE"),
+        F.col("A.gb_salesman").alias("GB_SALESMAN"),
         # ENDDATE - Contract end date from PLUSPAGREEMENT table
         F.col("PA.CONTRACT_ENDDATE").alias("ENDDATE"),
         F.col("A.installdate").alias("INSTALLDATE"),
@@ -708,6 +709,12 @@ try:
             ALTER TABLE dbo.GBCustomerService ADD PREV_CONTRACT_TYPE NVARCHAR(255) NULL;
             PRINT 'Added PREV_CONTRACT_TYPE column to GBCustomerService';
         END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBCustomerService') AND name = 'GB_SALESMAN')
+        BEGIN
+            ALTER TABLE dbo.GBCustomerService ADD GB_SALESMAN NVARCHAR(255) NULL;
+            PRINT 'Added GB_SALESMAN column to GBCustomerService';
+        END
     END
 
     -- 2. Update Staging Table Schema (Only if it exists)
@@ -808,6 +815,12 @@ try:
             ALTER TABLE dbo.staging_GBCustomerService ADD PREV_CONTRACT_TYPE NVARCHAR(255) NULL;
             PRINT 'Added PREV_CONTRACT_TYPE column to staging_GBCustomerService';
         END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.staging_GBCustomerService') AND name = 'GB_SALESMAN')
+        BEGIN
+            ALTER TABLE dbo.staging_GBCustomerService ADD GB_SALESMAN NVARCHAR(255) NULL;
+            PRINT 'Added GB_SALESMAN column to staging_GBCustomerService';
+        END
     END
     """
     execute_sql(add_column_sql)
@@ -839,7 +852,7 @@ try:
             "WOMILEAGE", "LASTWOMILEAGE", "GB_CUSTOMERAGREEMENT", "GB_SALESMANCODE", "ENDDATE",
             "INSTALLDATE", "LASTSERVICEDATE", "UNIT_FREQUENCY", "METER_FREQUENCY", "CHANGEDATE",
             "LASTSTARTDATE", "PMNUM", "GB_SERVICEPKGTYPE", "GK_DESCRIPTION", "CUSTOMER", "NAME", "PAYTERM", "GB_INTERNALREMARKS", "GB_VEHSPECANDCOMM", "TOTALAMOUNT",
-            "SERVICE_ENTITLEMENT", "SERVICE_USED", "PARTS_ENTITLEMENT", "PARTS_CONSUMED", "PREV_AGREEMENT_NUM", "PREV_CONTRACT_ENDDATE", "PREV_CONTRACT_TYPE"
+            "SERVICE_ENTITLEMENT", "SERVICE_USED", "PARTS_ENTITLEMENT", "PARTS_CONSUMED", "PREV_AGREEMENT_NUM", "PREV_CONTRACT_ENDDATE", "PREV_CONTRACT_TYPE", "GB_SALESMAN"
         ).write.format("jdbc")
             .option("url", jdbc_url)
             .option("dbtable", target_table)
@@ -930,7 +943,7 @@ columns_needed = """
     NATUREOFCOMPLAINT, WO_DESCRIPTION, PMNUM, GB_SERVICEPKGTYPE, GK_DESCRIPTION,
     CUSTOMER, NAME, PAYTERM, GB_INTERNALREMARKS, GB_VEHSPECANDCOMM, TOTALAMOUNT, ENDDATE,
     SERVICE_ENTITLEMENT, SERVICE_USED, PARTS_ENTITLEMENT, PARTS_CONSUMED,
-    PREV_AGREEMENT_NUM, PREV_CONTRACT_ENDDATE, PREV_CONTRACT_TYPE
+    PREV_AGREEMENT_NUM, PREV_CONTRACT_ENDDATE, PREV_CONTRACT_TYPE, GB_SALESMAN
 """
 
 df_full_customer_service = (
@@ -1152,7 +1165,9 @@ df_service_info = (
         # Previous agreement fields
         F.col("PREV_AGREEMENT_NUM"),
         F.col("PREV_CONTRACT_ENDDATE"),
-        F.col("PREV_CONTRACT_TYPE")
+        F.col("PREV_CONTRACT_TYPE"),
+        # Salesman from ASSET table
+        F.col("GB_SALESMAN")
     )
 )
 
@@ -1373,7 +1388,9 @@ df_vehicle_service = (
         # Previous agreement (after renewal)
         F.col("svc.PREV_AGREEMENT_NUM"),
         F.col("svc.PREV_CONTRACT_ENDDATE"),
-        F.col("svc.PREV_CONTRACT_TYPE")
+        F.col("svc.PREV_CONTRACT_TYPE"),
+        # Salesman from ASSET table
+        F.col("svc.GB_SALESMAN")
     )
 )
 
@@ -1478,6 +1495,12 @@ try:
         BEGIN
             ALTER TABLE dbo.GBVehicleNextService ADD PREV_CONTRACT_TYPE NVARCHAR(255) NULL;
             PRINT 'Added PREV_CONTRACT_TYPE column to GBVehicleNextService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBVehicleNextService') AND name = 'GB_SALESMAN')
+        BEGIN
+            ALTER TABLE dbo.GBVehicleNextService ADD GB_SALESMAN NVARCHAR(255) NULL;
+            PRINT 'Added GB_SALESMAN column to GBVehicleNextService';
         END
     END
     """

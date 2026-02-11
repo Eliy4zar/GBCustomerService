@@ -473,6 +473,7 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
         let accidentWorkOrders: AccidentWorkOrder[] = [];
         let partsEntitlement: PartsEntitlementInfo | null = null;
         let customerInfo: CustomerInfo | null = null;
+        let salesman: string | null = null;
         if (vehicleReg) {
             console.log(`Searching for vehicle: ${vehicleReg} `);
             vehicle = await VehicleService.getVehicleDetails(vehicleReg);
@@ -495,6 +496,13 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
             if (customerKeywords.some(k => lowerQuery.includes(k))) {
                 customerInfo = await VehicleService.getCustomerInfo(vehicleReg);
                 console.log(`Fetched customer info for ${vehicleReg}:`, customerInfo ? 'found' : 'not found');
+            }
+
+            // Fetch salesman if query is about salesman/sales person
+            const salesmanKeywords = ['salesman', 'sales man', 'sales person', 'salesperson', 'sales rep', 'who sold', 'sales consultant'];
+            if (salesmanKeywords.some(k => lowerQuery.includes(k))) {
+                salesman = await VehicleService.getSalesman(vehicleReg);
+                console.log(`Fetched salesman for ${vehicleReg}:`, salesman || 'not found');
             }
 
             // ============ WARRANTY QUERY HANDLER ============
@@ -537,8 +545,6 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
             // ============ END WARRANTY QUERY HANDLER ============
 
             // ============ SERVICE CONTRACT QUERY HANDLER ============
-            // Handle service contract queries using CONTRACT_ENDDATE and service package info
-            // Note: AGREEMENT_TYPE and CONTRACT_STATUS fields will be added in future BOT.py sync
             const serviceContractKeywords = ['service contract', 'under contract', 'any contract', 'has contract', 'maintenance contract', 'service agreement'];
             if (serviceContractKeywords.some(k => lowerQuery.includes(k))) {
                 console.log('Handling service contract query');
@@ -547,9 +553,31 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
                 const now = new Date();
                 let responseMessage = '';
 
-                // Determine service contract status based on available data
-                // A vehicle has a service contract if it has contract end date and service package
                 const hasServicePackage = vehicle.servicePackageTotal > 0;
+
+                // Extract package type from serviceType (e.g., "MCP SVC - 3 MTH / 30,000KM" → "MCP")
+                const packageTypeMatch = vehicle.serviceType?.match(/^(PMP|PMS|CMP|MCP|ECVPMP|ECVPMS|ECVCMP|ECVMCP)/i);
+                const packageType = packageTypeMatch ? packageTypeMatch[1].toUpperCase() : null;
+                const packageTypeLabels: Record<string, string> = {
+                    'PMP': 'Preventive Maintenance Package',
+                    'PMS': 'Preventive Maintenance Service',
+                    'CMP': 'Comprehensive Maintenance Package',
+                    'MCP': 'Maintenance & Component Package',
+                    'ECVPMP': 'Preventive Maintenance Package',
+                    'ECVPMS': 'Preventive Maintenance Service',
+                    'ECVCMP': 'Comprehensive Maintenance Package',
+                    'ECVMCP': 'Maintenance & Component Package',
+                };
+
+                // Extract contract info from internalRemarks
+                const remarks = vehicle.internalRemarks || '';
+                // Extract factory warranty (e.g., "FACTORY WARRANTY- 5 Years Or 500,000km")
+                const factoryWarrantyMatch = remarks.match(/FACTORY WARRANTY[- ]*(\d+\s*Years?\s*(?:Or|or)\s*[\d,]+\s*km)/i);
+                const factoryWarranty = factoryWarrantyMatch ? factoryWarrantyMatch[1] : null;
+                // Extract contract period from remarks (e.g., "COMMENCE FROM 01/11/2021 TO 31/10/2028" or "06/04/2020-05/04/2023")
+                const commenceMatch = remarks.match(/COMMENCE\s+FROM\s+(\d{2}\/\d{2}\/\d{4})\s*TO\s*(\d{2}\/\d{2}\/\d{4})/i);
+                const dashDateMatch = !commenceMatch ? remarks.match(/(\d{2}\/\d{2}\/\d{4})\s*-\s*(\d{2}\/\d{2}\/\d{4})/) : null;
+                const contractPeriod = commenceMatch ? `${commenceMatch[1]} to ${commenceMatch[2]}` : dashDateMatch ? `${dashDateMatch[1]} to ${dashDateMatch[2]}` : null;
 
                 if (contractEndDate && hasServicePackage) {
                     const isExpired = contractEndDate < now;
@@ -561,22 +589,10 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
                         responseMessage = `Yes, your vehicle ${vehicle.regNo} is under a service contract until ${formattedEndDate}.`;
                     }
 
-                    // Add service package details
-                    responseMessage += `\n\n**Service Package Details:**`;
-                    responseMessage += `\n• Total Services: ${vehicle.servicePackageTotal}`;
-                    responseMessage += `\n• Services Used: ${vehicle.servicePackageUsed}`;
-                    responseMessage += `\n• Services Remaining: ${vehicle.servicePackageRemaining}`;
-
                 } else if (hasServicePackage) {
-                    // Has service package but no contract end date
                     responseMessage = `Your vehicle ${vehicle.regNo} has a service package.`;
-                    responseMessage += `\n\n**Service Package Details:**`;
-                    responseMessage += `\n• Total Services: ${vehicle.servicePackageTotal}`;
-                    responseMessage += `\n• Services Used: ${vehicle.servicePackageUsed}`;
-                    responseMessage += `\n• Services Remaining: ${vehicle.servicePackageRemaining}`;
 
                 } else if (contractEndDate) {
-                    // Has contract end date but no service package
                     const isExpired = contractEndDate < now;
                     const formattedEndDate = contractEndDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
                     responseMessage = isExpired
@@ -587,11 +603,42 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
                     responseMessage = `No service contract information found for vehicle ${vehicle.regNo}. Please contact the General Hotline at 6864 0698 for more details.`;
                 }
 
+                // Add package type
+                if (packageType) {
+                    const label = packageTypeLabels[packageType] || packageType;
+                    responseMessage += `\n\nPackage Type: ${packageType} (${label})`;
+                }
+
+                // Add contract period from remarks
+                if (contractPeriod) {
+                    responseMessage += `\n\nContract Period: ${contractPeriod}`;
+                }
+
+                // Add factory warranty
+                if (factoryWarranty) {
+                    responseMessage += `\n\nFactory Warranty: ${factoryWarranty}`;
+                }
+
+                // Add service interval
+                if (vehicle.interval) {
+                    responseMessage += `\n\nService Frequency: ${vehicle.servicePackageTotal} services at every interval of ${vehicle.interval}`;
+                }
+
+                // Add service package details
+                if (hasServicePackage) {
+                    responseMessage += `\n\nServices Used: ${vehicle.servicePackageUsed} of ${vehicle.servicePackageTotal} (${vehicle.servicePackageRemaining} remaining)`;
+                }
+
+                // Add parts entitlement
+                if (vehicle.partsEntitlement != null && vehicle.partsEntitlement > 0) {
+                    responseMessage += `\n\nParts Entitlement: ${vehicle.partsConsumed?.toFixed(0) ?? 0} of ${vehicle.partsEntitlement.toFixed(0)} consumed`;
+                }
+
                 return res.status(200).json({
                     message: responseMessage,
                     vehicleReg: vehicle.regNo,
                     aiPowered: false,
-                    suggestions: ['Warranty status', 'Service package balance', 'Contact support']
+                    suggestions: ['Warranty status', 'Service history', 'Contact support']
                 });
             }
             // ============ END SERVICE CONTRACT QUERY HANDLER ============
@@ -669,6 +716,7 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
                 const modeContext: ModeContext = {};
                 if (partsEntitlement) modeContext.partsEntitlement = partsEntitlement;
                 if (customerInfo) modeContext.customerInfo = customerInfo;
+                if (salesman) modeContext.salesman = salesman;
                 const aiResponse = await AIService.generateResponse(query, vehicle, conversationHistory, accidentWorkOrders, 'default', modeContext);
                 const responseData = {
                     message: aiResponse.message,
@@ -827,8 +875,9 @@ Need more details? Ask about warranty, repairs, battery, or contact info.`;
             return respond("To book a service appointment:\n• Booking Hotline: 6864 0698\n\nOnline Booking:\n• FUSO: https://www.goldbell.com.sg/service-booking-fuso/\n• FIAT: https://www.goldbell.com.sg/service-booking-fiat-professional/");
         }
 
-        // Sales Enquiries
-        if (checkIntent(lowerQuery, intents.sales)) {
+        // Sales Enquiries (but not "salesman" or "salesperson" queries - those go to AI)
+        const isSalesmanQuery = /salesm|sales\s*(person|rep|consultant)/i.test(lowerQuery);
+        if (checkIntent(lowerQuery, intents.sales) && !isSalesmanQuery) {
             if (lowerQuery.includes('foton')) {
                 return respond("For FOTON Sales enquiries, please call 9117 0007.");
             }

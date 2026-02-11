@@ -1,4 +1,4 @@
-import { executeQuery } from '../lib/db';
+import { executeQuery, executeMaximoQuery } from '../lib/db';
 import sql from 'mssql';
 
 export interface AccidentWorkOrder {
@@ -246,6 +246,42 @@ export class VehicleService {
         return result[0] || null;
     }
 
+    /**
+     * Get salesman from Maximo ASSET table
+     */
+    static async getSalesman(regNo: string): Promise<string | null> {
+        // Try Maximo DB first (primary source)
+        try {
+            const query = `
+                SELECT TOP 1 GB_SALESMAN
+                FROM ASSET WITH(NOLOCK)
+                WHERE GB_ASSETREGISTRATIONNO = @regNo AND SITEID = 'GBE'
+            `;
+            const result = await executeMaximoQuery(query, [
+                { name: 'regNo', type: sql.NVarChar, value: regNo }
+            ]);
+            if (result[0]?.GB_SALESMAN) return result[0].GB_SALESMAN;
+        } catch (err) {
+            console.error('Failed to fetch salesman from Maximo:', err);
+        }
+
+        // Fallback: try staging DB (GBVehicleNextService synced by BOT.py)
+        try {
+            const fallbackQuery = `
+                SELECT TOP 1 GB_SALESMAN
+                FROM GBVehicleNextService WITH(NOLOCK)
+                WHERE Vehicle = @regNo AND GB_SALESMAN IS NOT NULL
+            `;
+            const fallbackResult = await executeQuery(fallbackQuery, [
+                { name: 'regNo', type: sql.NVarChar, value: regNo }
+            ]);
+            return fallbackResult[0]?.GB_SALESMAN || null;
+        } catch (err) {
+            console.error('Failed to fetch salesman from staging:', err);
+            return null;
+        }
+    }
+
     static async getPartHistory(vehicleReg: string, partName: string): Promise<string | null> {
         try {
             const query = `
@@ -483,7 +519,43 @@ WOCOMPLETEDDATE as date,
         if (!vehicle) return null;
 
         const now = new Date();
-        const nextServiceDate = vehicle.nextServiceDate ? new Date(vehicle.nextServiceDate) : null;
+        let nextServiceDate = vehicle.nextServiceDate ? new Date(vehicle.nextServiceDate) : null;
+        let nextServiceMileage = vehicle.nextServiceMileage;
+
+        // Parse standard intervals from service interval string (e.g., "30000km / 4 months")
+        let standardIntervalMonths: number | null = null;
+        let standardIntervalKm: number | null = null;
+        if (vehicle.serviceInterval) {
+            const monthMatch = vehicle.serviceInterval.match(/(\d+)\s*months?/i);
+            const kmMatch = vehicle.serviceInterval.match(/(\d+)\s*km/i);
+            if (monthMatch) standardIntervalMonths = parseInt(monthMatch[1]);
+            if (kmMatch) standardIntervalKm = parseInt(kmMatch[1]);
+        }
+        // Also parse from interval field (e.g., "4 Months / 30,000 KM")
+        if (!standardIntervalMonths && vehicle.interval) {
+            const monthMatch = vehicle.interval.match(/(\d+)\s*Months?/i);
+            if (monthMatch) standardIntervalMonths = parseInt(monthMatch[1]);
+        }
+        if (!standardIntervalKm && vehicle.interval) {
+            const kmMatch = vehicle.interval.match(/([\d,]+)\s*KM/i);
+            if (kmMatch) standardIntervalKm = parseInt(kmMatch[1].replace(/,/g, ''));
+        }
+
+        // Fix stale NextServiceDate: if it's before LastServiceDate, recalculate from last service + interval
+        const lastServiceDate = vehicle.lastServiceDate ? new Date(vehicle.lastServiceDate) : null;
+        if (nextServiceDate && lastServiceDate && nextServiceDate < lastServiceDate) {
+            console.log(`Stale NextServiceDate detected: ${nextServiceDate.toISOString()} < LastServiceDate ${lastServiceDate.toISOString()}`);
+            if (standardIntervalMonths) {
+                const recalculated = new Date(lastServiceDate);
+                recalculated.setMonth(recalculated.getMonth() + standardIntervalMonths);
+                nextServiceDate = recalculated;
+                console.log(`Recalculated NextServiceDate: ${nextServiceDate.toISOString()}`);
+            }
+            if (standardIntervalKm && vehicle.lastMileage) {
+                nextServiceMileage = vehicle.lastMileage + standardIntervalKm;
+                console.log(`Recalculated NextServiceMileage: ${nextServiceMileage}`);
+            }
+        }
 
         // Calculate overdue days
         let overdueByDays = 0;
@@ -493,20 +565,10 @@ WOCOMPLETEDDATE as date,
 
         // Calculate overdue km
         let overdueByKm = 0;
-        if (vehicle.nextServiceMileage && vehicle.currentMileage) {
-            if (vehicle.currentMileage > vehicle.nextServiceMileage) {
-                overdueByKm = vehicle.currentMileage - vehicle.nextServiceMileage;
+        if (nextServiceMileage && vehicle.currentMileage) {
+            if (vehicle.currentMileage > nextServiceMileage) {
+                overdueByKm = vehicle.currentMileage - nextServiceMileage;
             }
-        }
-
-        // Parse standard intervals from service interval string (e.g., "10000km / 3 months")
-        let standardIntervalMonths: number | null = null;
-        let standardIntervalKm: number | null = null;
-        if (vehicle.serviceInterval) {
-            const monthMatch = vehicle.serviceInterval.match(/(\d+)\s*months?/i);
-            const kmMatch = vehicle.serviceInterval.match(/(\d+)\s*km/i);
-            if (monthMatch) standardIntervalMonths = parseInt(monthMatch[1]);
-            if (kmMatch) standardIntervalKm = parseInt(kmMatch[1]);
         }
 
         // Determine compliance status
@@ -522,14 +584,14 @@ WOCOMPLETEDDATE as date,
         return {
             lastServiceDate: vehicle.lastServiceDate,
             lastServiceMileage: vehicle.lastMileage,
-            nextServiceDate: vehicle.nextServiceDate,
-            nextServiceMileage: vehicle.nextServiceMileage,
+            nextServiceDate: nextServiceDate,
+            nextServiceMileage: nextServiceMileage,
             currentMileage: vehicle.currentMileage,
             overdueByDays,
             overdueByKm,
-            averageIntervalMonths: null, // Would need service history to calculate
+            averageIntervalMonths: null,
             standardIntervalMonths,
-            averageIntervalKm: null, // Would need service history to calculate
+            averageIntervalKm: null,
             standardIntervalKm,
             complianceStatus
         };
