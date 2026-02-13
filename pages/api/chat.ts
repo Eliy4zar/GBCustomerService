@@ -511,26 +511,31 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
             if (warrantyKeywords.some(k => lowerQuery.includes(k))) {
                 console.log('Handling warranty query with GB_VEHSPECANDCOMM data');
 
-                // Determine warranty status
-                const warrantyDate = vehicle.warrantyExtendDate || vehicle.warrantyEndDate;
                 const now = new Date();
-                let warrantyStatus = '';
+                const originalDate = vehicle.warrantyEndDate ? new Date(vehicle.warrantyEndDate) : null;
+                const extendedDate = vehicle.warrantyExtendDate ? new Date(vehicle.warrantyExtendDate) : null;
+                const formatWarrantyDate = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
-                if (warrantyDate) {
-                    const expiryDate = new Date(warrantyDate);
-                    const isExpired = expiryDate < now;
-                    const formattedDate = expiryDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-                    const warrantyType = vehicle.warrantyExtendDate ? 'extended warranty' : 'warranty';
+                let responseMessage = '';
 
-                    warrantyStatus = isExpired
-                        ? `Your vehicle ${vehicle.regNo}'s ${warrantyType} has expired on ${formattedDate}.`
-                        : `Yes, your vehicle ${vehicle.regNo} is under ${warrantyType} until ${formattedDate}.`;
+                if (originalDate) {
+                    const isExpired = originalDate < now;
+                    const status = isExpired ? '(Expired)' : '(Active)';
+                    responseMessage = `**Warranty End Date:** ${formatWarrantyDate(originalDate)} ${status}`;
+
+                    if (extendedDate) {
+                        const extIsExpired = extendedDate < now;
+                        const extStatus = extIsExpired ? '(Expired)' : '(Active)';
+                        responseMessage += `\n**Extended Warranty End Date:** ${formatWarrantyDate(extendedDate)} ${extStatus}`;
+                    }
+                } else if (extendedDate) {
+                    const extIsExpired = extendedDate < now;
+                    const extStatus = extIsExpired ? '(Expired)' : '(Active)';
+                    responseMessage = `**Extended Warranty End Date:** ${formatWarrantyDate(extendedDate)} ${extStatus}`;
                 } else {
-                    warrantyStatus = `Warranty date information is not available for vehicle ${vehicle.regNo}.`;
+                    responseMessage = `Warranty date information is not available for vehicle ${vehicle.regNo}.`;
                 }
 
-                // Include detailed warranty terms from GB_VEHSPECANDCOMM
-                let responseMessage = warrantyStatus;
                 if (vehicle.vehSpecAndComm) {
                     responseMessage += `\n\n**Warranty Terms & Conditions:**\n${vehicle.vehSpecAndComm}`;
                 }
@@ -749,31 +754,31 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
         const workshopNames = ['tuas', 'changi', 'pandan', 'ang mo kio', 'amk', 'woodlands'];
         const mentionsWorkshop = workshopNames.some(w => lowerQuery.includes(w));
 
-        // Helper to get effective warranty (extended if later than original)
-        const getEffectiveWarranty = (vehicle: any) => {
+        // Helper to get warranty dates (original + extended separately)
+        const getWarrantyDates = (vehicle: any) => {
             const originalWarranty = vehicle.warrantyEndDate ? new Date(vehicle.warrantyEndDate) : null;
             const extendedWarranty = vehicle.warrantyExtendDate ? new Date(vehicle.warrantyExtendDate) : null;
-
-            if (extendedWarranty && originalWarranty) {
-                return extendedWarranty > originalWarranty
-                    ? { date: extendedWarranty, isExtended: true }
-                    : { date: originalWarranty, isExtended: false };
-            }
-            if (extendedWarranty) return { date: extendedWarranty, isExtended: true };
-            if (originalWarranty) return { date: originalWarranty, isExtended: false };
-            return { date: null, isExtended: false };
+            return { originalWarranty, extendedWarranty };
         };
 
         // 0. Full Summary / More Info (skip if asking about workshop)
         if (checkIntent(lowerQuery, intents.summary) && !mentionsWorkshop) {
             if (!vehicle) return respond("Please provide vehicle reg.");
 
-            const warranty = getEffectiveWarranty(vehicle);
-            const isWarrantyExpired = warranty.date && warranty.date < new Date();
-            const warrantyType = warranty.isExtended ? 'Extended Warranty' : 'Warranty';
-            const warrantyStatus = warranty.date
-                ? (isWarrantyExpired ? `Expired on ${formatDate(warranty.date)}` : `${warrantyType} valid until ${formatDate(warranty.date)}`)
-                : 'N/A';
+            const warranty = getWarrantyDates(vehicle);
+            const now = new Date();
+            let warrantyStatus = 'N/A';
+            if (warranty.originalWarranty) {
+                const isExpired = warranty.originalWarranty < now;
+                warrantyStatus = `${formatDate(warranty.originalWarranty)} ${isExpired ? '(Expired)' : '(Active)'}`;
+                if (warranty.extendedWarranty) {
+                    const extExpired = warranty.extendedWarranty < now;
+                    warrantyStatus += `\n• Extended Warranty: ${formatDate(warranty.extendedWarranty)} ${extExpired ? '(Expired)' : '(Active)'}`;
+                }
+            } else if (warranty.extendedWarranty) {
+                const extExpired = warranty.extendedWarranty < now;
+                warrantyStatus = `Extended: ${formatDate(warranty.extendedWarranty)} ${extExpired ? '(Expired)' : '(Active)'}`;
+            }
             const batteryStatus = vehicle.batteryReplaced === 'Yes'
                 ? `Yes (${formatDate(vehicle.batteryReplacementDate)})`
                 : 'No';
@@ -844,19 +849,24 @@ Need more details? Ask about warranty, repairs, battery, or contact info.`;
         // 3 & 4. Warranty
         if (checkIntent(lowerQuery, intents.warranty)) {
             if (!vehicle) return respond("Please provide vehicle reg.");
-            const warranty = getEffectiveWarranty(vehicle);
-            if (!warranty.date) {
+            const warranty = getWarrantyDates(vehicle);
+            if (!warranty.originalWarranty && !warranty.extendedWarranty) {
                 return respond(`Warranty information is not available for your vehicle ${vehicle.regNo}. Please contact the General Hotline at 6864 0698.`);
             }
-            const isExpired = warranty.date < new Date();
-            const warrantyType = warranty.isExtended ? 'extended warranty' : 'warranty';
+            const now = new Date();
+            let warrantyResponse = '';
 
-            // Build response with warranty status
-            let warrantyResponse = isExpired
-                ? `Your vehicle's ${warrantyType} expired on ${formatDate(warranty.date)}.`
-                : `Yes, your vehicle ${vehicle.regNo} is under ${warrantyType} until ${formatDate(warranty.date)}.`;
+            if (warranty.originalWarranty) {
+                const isExpired = warranty.originalWarranty < now;
+                const status = isExpired ? '(Expired)' : '(Active)';
+                warrantyResponse = `**Warranty End Date:** ${formatDate(warranty.originalWarranty)} ${status}`;
+            }
+            if (warranty.extendedWarranty) {
+                const extExpired = warranty.extendedWarranty < now;
+                const extStatus = extExpired ? '(Expired)' : '(Active)';
+                warrantyResponse += `${warrantyResponse ? '\n' : ''}**Extended Warranty End Date:** ${formatDate(warranty.extendedWarranty)} ${extStatus}`;
+            }
 
-            // Add detailed warranty terms from GB_VEHSPECANDCOMM if available
             if (vehicle.vehSpecAndComm) {
                 warrantyResponse += `\n\nWarranty Details:\n${vehicle.vehSpecAndComm}`;
             }

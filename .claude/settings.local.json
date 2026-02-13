@@ -81,7 +81,11 @@
       "mcp__plugin_enterprise-data-platform_mssql-sandbox-prod__execute_query",
       "mcp__plugin_enterprise-data-platform_mssql-sandbox-prod__connect_database",
       "mcp__mssql_prod__connection_status",
-      "WebSearch"
+      "WebSearch",
+      "mcp__mcp-gateway__gateway_get_tool_tree",
+      "mcp__plugin_enterprise-data-platform_mssql-prod__connect_database",
+      "mcp__plugin_enterprise-data-platform_mssql-prod__execute_query",
+      "Bash(npx tsc:*)"
     ],
     "deny": [],
     "ask": []
