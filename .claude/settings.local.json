@@ -85,7 +85,11 @@
       "mcp__mcp-gateway__gateway_get_tool_tree",
       "mcp__plugin_enterprise-data-platform_mssql-prod__connect_database",
       "mcp__plugin_enterprise-data-platform_mssql-prod__execute_query",
-      "Bash(npx tsc:*)"
+      "Bash(npx tsc:*)",
+      "Bash(git fetch origin 2>&1 && git status 2>&1)",
+      "Bash(gh auth:*)",
+      "Bash(gh repo:*)",
+      "Bash(gh auth setup-git 2>&1 && git fetch origin 2>&1)"
     ],
     "deny": [],
     "ask": []
