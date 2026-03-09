@@ -264,35 +264,54 @@ export class VehicleService {
     }
 
     /**
-     * Get salesman from Maximo ASSET table
+     * Get agreement sales person from PLUSPAGREEMENT.GB_SALESMANCODE
+     * Joins via ASSET.GB_CUSTOMERAGREEMENT → PLUSPAGREEMENT.agreement
      */
     static async getSalesman(regNo: string): Promise<string | null> {
-        // Try Maximo DB first (primary source)
+        // Try Maximo DB first — get salesman from the vehicle's agreement
         try {
             const query = `
-                SELECT TOP 1 GB_SALESMAN
-                FROM ASSET WITH(NOLOCK)
-                WHERE GB_ASSETREGISTRATIONNO = @regNo AND SITEID = 'GBE'
+                SELECT TOP 1 pa.gb_salesmancode
+                FROM ASSET a WITH(NOLOCK)
+                JOIN PLUSPAGREEMENT pa WITH(NOLOCK) ON pa.agreement = a.GB_CUSTOMERAGREEMENT
+                WHERE a.GB_REGISTRATIONNO = @regNo
+                  AND pa.gb_salesmancode IS NOT NULL AND pa.gb_salesmancode != ''
             `;
             const result = await executeMaximoQuery(query, [
                 { name: 'regNo', type: sql.NVarChar, value: regNo }
             ]);
-            if (result[0]?.GB_SALESMAN) return result[0].GB_SALESMAN;
+            if (result[0]?.gb_salesmancode) return result[0].gb_salesmancode;
         } catch (err) {
-            console.error('Failed to fetch salesman from Maximo:', err);
+            console.error('Failed to fetch agreement salesman from Maximo:', err);
         }
 
-        // Fallback: try staging DB (GBVehicleNextService synced by BOT.py)
+        // Fallback: try ASSET.GB_SALESMAN
         try {
             const fallbackQuery = `
+                SELECT TOP 1 GB_SALESMAN
+                FROM ASSET WITH(NOLOCK)
+                WHERE GB_REGISTRATIONNO = @regNo AND SITEID = 'GBE'
+                  AND GB_SALESMAN IS NOT NULL AND GB_SALESMAN != ''
+            `;
+            const fallbackResult = await executeMaximoQuery(fallbackQuery, [
+                { name: 'regNo', type: sql.NVarChar, value: regNo }
+            ]);
+            if (fallbackResult[0]?.GB_SALESMAN) return fallbackResult[0].GB_SALESMAN;
+        } catch (err) {
+            console.error('Failed to fetch salesman from asset:', err);
+        }
+
+        // Final fallback: staging DB
+        try {
+            const stagingQuery = `
                 SELECT TOP 1 GB_SALESMAN
                 FROM GBVehicleNextService WITH(NOLOCK)
                 WHERE Vehicle = @regNo AND GB_SALESMAN IS NOT NULL
             `;
-            const fallbackResult = await executeQuery(fallbackQuery, [
+            const stagingResult = await executeQuery(stagingQuery, [
                 { name: 'regNo', type: sql.NVarChar, value: regNo }
             ]);
-            return fallbackResult[0]?.GB_SALESMAN || null;
+            return stagingResult[0]?.GB_SALESMAN || null;
         } catch (err) {
             console.error('Failed to fetch salesman from staging:', err);
             return null;

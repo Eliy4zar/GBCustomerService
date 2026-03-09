@@ -47,7 +47,7 @@ const ALL_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
         type: 'function',
         function: {
             name: 'getSalesman',
-            description: 'Get the salesman/account manager assigned to a vehicle.',
+            description: 'Get the agreement sales person assigned to a vehicle (from service agreement).',
             parameters: {
                 type: 'object',
                 properties: { regNo: { type: 'string', description: 'Vehicle registration number' } },
