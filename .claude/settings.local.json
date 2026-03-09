@@ -89,7 +89,8 @@
       "Bash(git fetch origin 2>&1 && git status 2>&1)",
       "Bash(gh auth:*)",
       "Bash(gh repo:*)",
-      "Bash(gh auth setup-git 2>&1 && git fetch origin 2>&1)"
+      "Bash(gh auth setup-git 2>&1 && git fetch origin 2>&1)",
+      "mcp__filesystem__list_directory"
     ],
     "deny": [],
     "ask": []
