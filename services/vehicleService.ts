@@ -187,7 +187,20 @@ export class VehicleService {
       SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 
       -- Get the last completed service mileage from GBCustomerService (fallback when LastMileage is NULL)
-      ;WITH LastCompletedService AS (
+      ;WITH ServiceFrequency AS (
+        SELECT TOP 1
+          GB_ASSETREGISTRATIONNO,
+          FREQUENCY as freq,
+          FREQUNIT as freqUnit,
+          METER_FREQUENCY as meterFreq,
+          GB_SERVCODE as servCode
+        FROM GBCustomerService WITH(NOLOCK)
+        WHERE GB_ASSETREGISTRATIONNO = @regNo
+          AND WORKTYPE = 'SERVICE'
+          AND FREQUENCY IS NOT NULL
+        ORDER BY WOCOMPLETEDDATE DESC
+      ),
+      LastCompletedService AS (
         SELECT TOP 1
           GB_ASSETREGISTRATIONNO,
           CAST(LASTWOMILEAGE AS DECIMAL(18,0)) as LastCompletedMileage
@@ -213,9 +226,12 @@ export class VehicleService {
         COALESCE(v.LastMileage, lcs.LastCompletedMileage, v.CurrentMileage) as lastMileage,
         v.CurrentMileage as currentMileage,
         v.Location as location,
-        CONCAT(CAST(v.MonthlyFrequency AS INT), ' Months / ', FORMAT(v.MeterFrequency, 'N0'), ' KM') as interval,
+        COALESCE(
+          CONCAT(CAST(v.MonthlyFrequency AS INT), ' Months / ', FORMAT(v.MeterFrequency, 'N0'), ' KM'),
+          CONCAT(CAST(sf.freq AS INT), ' ', sf.freqUnit, ' / ', FORMAT(sf.meterFreq, 'N0'), ' KM')
+        ) as interval,
         v.NextServiceMileage as nextServiceMileage,
-        v.ServiceInterval as serviceInterval,
+        COALESCE(v.ServiceInterval, sf.servCode) as serviceInterval,
         v.LastRepairDate as lastRepairDate,
         v.LastRepairDescription as lastRepairDescription,
         v.RecentRepairs as recentRepairs,
@@ -236,6 +252,7 @@ export class VehicleService {
         v.PREV_CONTRACT_TYPE as prevContractType
       FROM GBVehicleNextService v WITH(NOLOCK)
       LEFT JOIN LastCompletedService lcs ON lcs.GB_ASSETREGISTRATIONNO = v.Vehicle
+      LEFT JOIN ServiceFrequency sf ON sf.GB_ASSETREGISTRATIONNO = v.Vehicle
       WHERE v.Vehicle = @regNo
     `;
 
@@ -1027,6 +1044,34 @@ WOCOMPLETEDDATE as date,
             };
         } catch (error) {
             console.error('Error fetching parts entitlement and consumption:', error);
+            return null;
+        }
+    }
+
+    /**
+     * Full renewal analysis for SSE mode — combines fleet, summary, and expiring contracts
+     */
+    static async getFullRenewalAnalysis(customerCode: string): Promise<any> {
+        try {
+            const [vehicles, summary, expiring] = await Promise.all([
+                this.getCustomerVehicles(customerCode),
+                this.getCustomerSummary(customerCode),
+                this.getExpiringContracts(customerCode)
+            ]);
+
+            const lowPackageVehicles = vehicles.filter((v: any) =>
+                v.servicePackageRemaining !== null && v.servicePackageRemaining <= 2
+            );
+
+            return {
+                summary,
+                totalVehicles: vehicles.length,
+                expiringContracts: expiring,
+                lowPackageVehicles,
+                renewalUrgency: expiring.length > 0 ? 'HIGH' : lowPackageVehicles.length > 0 ? 'MEDIUM' : 'LOW'
+            };
+        } catch (error) {
+            console.error('Error in full renewal analysis:', error);
             return null;
         }
     }

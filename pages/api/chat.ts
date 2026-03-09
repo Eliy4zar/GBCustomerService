@@ -3,6 +3,9 @@ import { VehicleService, AccidentWorkOrder, PartsEntitlementInfo, CustomerInfo }
 import { AIService, ModeContext } from '../../services/aiService';
 import { DynamicQueryService } from '../../services/dynamicQueryService';
 import { CacheService } from '../../services/cacheService';
+import { AgenticService } from '../../services/agenticService';
+
+const USE_AGENTIC = process.env.USE_AGENTIC === 'true';
 
 type ResponseData = {
     message: string;
@@ -155,6 +158,44 @@ export default async function handler(
         return res.status(200).json({
             message: "You're welcome! If you need any further assistance, feel free to ask. Have a great day!"
         });
+    }
+
+    // ============ AGENTIC MODE ============
+    // When USE_AGENTIC is true, let the AI decide what tools to call
+    if (USE_AGENTIC && useAI) {
+        try {
+            const mode = isCSEQuery ? 'cse' : isSSEQuery ? 'sse' : 'default';
+            const targetVehicle = vehicleReg || regNo || undefined;
+            const targetCustomer = customerCode || undefined;
+
+            // Skip agentic for queries that don't have vehicle or customer context
+            // (contact queries, greetings etc. are already handled above)
+            if (targetVehicle || targetCustomer) {
+                console.log(`[Agentic] mode=${mode}, vehicle=${targetVehicle}, customer=${targetCustomer}`);
+
+                const agenticResult = await AgenticService.runAgenticLoop(
+                    query,
+                    mode,
+                    conversationHistory,
+                    targetVehicle,
+                    targetCustomer
+                );
+
+                const response: ResponseData = {
+                    message: agenticResult.message,
+                    vehicleReg: targetVehicle || undefined,
+                    customerCode: targetCustomer || undefined,
+                    aiPowered: true,
+                    suggestions: agenticResult.suggestions
+                };
+
+                CacheService.set(query, targetVehicle || null, response);
+                return res.status(200).json(response);
+            }
+        } catch (agenticError) {
+            console.error('Agentic mode failed, falling back to generative:', agenticError);
+            // Fall through to existing generative path
+        }
     }
 
     // ============ CSE QUERY HANDLER ============
