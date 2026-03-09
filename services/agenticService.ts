@@ -109,6 +109,18 @@ const ALL_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
     {
         type: 'function',
         function: {
+            name: 'getDriverName',
+            description: 'Get the driver name for a vehicle from the most recent work order.',
+            parameters: {
+                type: 'object',
+                properties: { regNo: { type: 'string', description: 'Vehicle registration number' } },
+                required: ['regNo'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
             name: 'getPartsEntitlement',
             description: 'Get parts entitlement and consumption details for a vehicle under its service agreement.',
             parameters: {
@@ -267,6 +279,12 @@ const toolExecutors: Record<string, ToolExecutor> = {
         return result;
     },
 
+    getDriverName: async (args) => {
+        const result = await VehicleService.getDriverName(args.regNo);
+        if (!result) return { error: `No driver name found for vehicle ${args.regNo}.` };
+        return { driverName: result };
+    },
+
     getPartsEntitlement: async (args) => {
         const result = await VehicleService.getPartsEntitlementAndConsumption(args.regNo);
         if (!result) return { error: `No parts entitlement info found for vehicle ${args.regNo}.` };
@@ -320,12 +338,12 @@ const toolExecutors: Record<string, ToolExecutor> = {
 
 const MODE_TOOLS: Record<Mode, string[]> = {
     default: [
-        'getVehicleDetails', 'getSalesman', 'getPartHistory',
+        'getVehicleDetails', 'getSalesman', 'getDriverName', 'getPartHistory',
         'getServiceHistory', 'getAccidentWorkOrders', 'getCustomerInfo',
         'getPartsEntitlement',
     ],
     cse: [
-        'getVehicleDetails', 'getSalesman', 'getPartHistory',
+        'getVehicleDetails', 'getSalesman', 'getDriverName', 'getPartHistory',
         'getServiceHistory', 'getAccidentWorkOrders', 'getCustomerInfo',
         'getPartsEntitlement',
         // CSE-specific
@@ -333,7 +351,7 @@ const MODE_TOOLS: Record<Mode, string[]> = {
         'getComplaintHistory', 'getOutstandingJobs',
     ],
     sse: [
-        'getVehicleDetails', 'getSalesman', 'getPartHistory',
+        'getVehicleDetails', 'getSalesman', 'getDriverName', 'getPartHistory',
         'getServiceHistory', 'getAccidentWorkOrders', 'getCustomerInfo',
         'getPartsEntitlement',
         // SSE-specific

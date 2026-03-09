@@ -299,6 +299,29 @@ export class VehicleService {
         }
     }
 
+    /**
+     * Get driver name from Maximo WORKORDER table (most recent work order with driver info)
+     */
+    static async getDriverName(regNo: string): Promise<string | null> {
+        try {
+            const query = `
+                SELECT TOP 1 w.GB_DRIVERNAME
+                FROM WORKORDER w WITH(NOLOCK)
+                JOIN ASSET a WITH(NOLOCK) ON a.ASSETNUM = w.ASSETNUM AND a.SITEID = w.SITEID
+                WHERE a.GB_REGISTRATIONNO = @regNo
+                  AND w.GB_DRIVERNAME IS NOT NULL AND w.GB_DRIVERNAME != ''
+                ORDER BY w.STATUSDATE DESC
+            `;
+            const result = await executeMaximoQuery(query, [
+                { name: 'regNo', type: sql.NVarChar, value: regNo }
+            ]);
+            return result[0]?.GB_DRIVERNAME || null;
+        } catch (err) {
+            console.error('Failed to fetch driver name from Maximo:', err);
+            return null;
+        }
+    }
+
     static async getPartHistory(vehicleReg: string, partName: string): Promise<string | null> {
         try {
             const query = `

@@ -556,6 +556,8 @@ df_customer_service = (
         F.col("A.INTERNALREMARKS").alias("GB_INTERNALREMARKS"),
         # Detailed warranty terms from GB_VEHSPECANDCOMM field
         F.col("A.VEHSPECANDCOMM").alias("GB_VEHSPECANDCOMM"),
+        # Driver name from workorder
+        F.col("WO.gb_drivername").alias("GB_DRIVERNAME"),
         # Total amount for SSE revenue calculation
         # Note: Using actlabcost + actmatcost + actservcost as total
         # Update this if different cost field is needed
@@ -943,7 +945,8 @@ columns_needed = """
     NATUREOFCOMPLAINT, WO_DESCRIPTION, PMNUM, GB_SERVICEPKGTYPE, GK_DESCRIPTION,
     CUSTOMER, NAME, PAYTERM, GB_INTERNALREMARKS, GB_VEHSPECANDCOMM, TOTALAMOUNT, ENDDATE,
     SERVICE_ENTITLEMENT, SERVICE_USED, PARTS_ENTITLEMENT, PARTS_CONSUMED,
-    PREV_AGREEMENT_NUM, PREV_CONTRACT_ENDDATE, PREV_CONTRACT_TYPE, GB_SALESMAN
+    PREV_AGREEMENT_NUM, PREV_CONTRACT_ENDDATE, PREV_CONTRACT_TYPE, GB_SALESMAN,
+    GB_DRIVERNAME
 """
 
 df_full_customer_service = (
@@ -1290,6 +1293,27 @@ df_battery_info = (
     )
 )
 
+# Get latest driver name per vehicle (from most recent work order with driver info)
+driver_window = Window.partitionBy("GB_ASSETREGISTRATIONNO").orderBy(
+    F.coalesce(F.col("WOCOMPLETEDDATE"), F.col("CHANGEDATE")).desc_nulls_last()
+)
+
+df_driver_info = (
+    df_full_customer_service
+    .filter(
+        (F.col("GB_ASSETREGISTRATIONNO").isNotNull()) &
+        (F.col("GB_ASSETREGISTRATIONNO") != "") &
+        (F.col("GB_DRIVERNAME").isNotNull()) &
+        (F.trim(F.col("GB_DRIVERNAME")) != "")
+    )
+    .withColumn("RowNum", F.row_number().over(driver_window))
+    .filter(F.col("RowNum") == 1)
+    .select(
+        F.col("GB_ASSETREGISTRATIONNO").alias("Vehicle"),
+        F.trim(F.col("GB_DRIVERNAME")).alias("DriverName")
+    )
+)
+
 # Join all together (including repair data, battery info, and initiated service description)
 df_vehicle_service = (
     df_service_info.alias("svc")
@@ -1301,6 +1325,7 @@ df_vehicle_service = (
     .join(df_recent_repairs.alias("repairs"), "Vehicle", "left")
     .join(df_battery_info.alias("batt"), "Vehicle", "left")
     .join(df_service_count.alias("svccount"), "Vehicle", "left")
+    .join(df_driver_info.alias("drv"), "Vehicle", "left")
     .select(
         F.col("svc.Vehicle"),
         F.col("next.NextServiceDate"),
@@ -1390,7 +1415,9 @@ df_vehicle_service = (
         F.col("svc.PREV_CONTRACT_ENDDATE"),
         F.col("svc.PREV_CONTRACT_TYPE"),
         # Salesman from ASSET table
-        F.col("svc.GB_SALESMAN")
+        F.col("svc.GB_SALESMAN"),
+        # Driver name from most recent work order
+        F.col("drv.DriverName").alias("GB_DRIVERNAME")
     )
 )
 
@@ -1501,6 +1528,12 @@ try:
         BEGIN
             ALTER TABLE dbo.GBVehicleNextService ADD GB_SALESMAN NVARCHAR(255) NULL;
             PRINT 'Added GB_SALESMAN column to GBVehicleNextService';
+        END
+
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.GBVehicleNextService') AND name = 'GB_DRIVERNAME')
+        BEGIN
+            ALTER TABLE dbo.GBVehicleNextService ADD GB_DRIVERNAME NVARCHAR(255) NULL;
+            PRINT 'Added GB_DRIVERNAME column to GBVehicleNextService';
         END
     END
     """

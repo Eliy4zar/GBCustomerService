@@ -85,7 +85,7 @@ INTELLIGENCE RULES:
 "When is next service and where?" → Give date AND workshop location
 
 IMPORTANT: If you can only answer PART of a compound question, answer what you CAN and explain what's not available.
-For example: "Company names and driver name?" → Provide company/customer name (which you have) and explain that driver info is not available.
+For example: "Company names and driver name?" → Provide company/customer name and driver name if available.
 
 "Company?" / "Company name?" / "Which company?" → Same as customer/owner info - show customer code and name
 
