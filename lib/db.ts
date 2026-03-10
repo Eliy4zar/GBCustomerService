@@ -17,7 +17,7 @@ const config: sql.config = {
 const maximoConfig: sql.config = {
     user: process.env.MAXIMO_DB_USER || 'ReadUser',
     password: process.env.MAXIMO_DB_PASSWORD || 'G0ldBell123',
-    server: process.env.MAXIMO_DB_SERVER || 'GBMXD01V',
+    server: process.env.MAXIMO_DB_SERVER || 'GBMXD01V.goldbell.com.sg',
     database: process.env.MAXIMO_DB_DATABASE || 'MAXDB76',
     connectionTimeout: 30000,
     requestTimeout: 60000,

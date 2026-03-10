@@ -274,7 +274,7 @@ export class VehicleService {
                 SELECT TOP 1 pa.gb_salesmancode
                 FROM ASSET a WITH(NOLOCK)
                 JOIN PLUSPAGREEMENT pa WITH(NOLOCK) ON pa.agreement = a.GB_CUSTOMERAGREEMENT
-                WHERE a.GB_ASSETREGISTRATIONNO = @regNo
+                WHERE (a.gb_registrationno = @regNo OR a.gb_assetregistrationno = @regNo)
                   AND pa.gb_salesmancode IS NOT NULL AND pa.gb_salesmancode != ''
             `;
             const result = await executeMaximoQuery(query, [
@@ -290,7 +290,7 @@ export class VehicleService {
             const fallbackQuery = `
                 SELECT TOP 1 GB_SALESMAN
                 FROM ASSET WITH(NOLOCK)
-                WHERE GB_ASSETREGISTRATIONNO = @regNo AND SITEID = 'GBE'
+                WHERE (gb_registrationno = @regNo OR gb_assetregistrationno = @regNo) AND SITEID = 'GBE'
                   AND GB_SALESMAN IS NOT NULL AND GB_SALESMAN != ''
             `;
             const fallbackResult = await executeMaximoQuery(fallbackQuery, [
@@ -327,7 +327,7 @@ export class VehicleService {
                 SELECT TOP 1 w.GB_DRIVERNAME
                 FROM WORKORDER w WITH(NOLOCK)
                 JOIN ASSET a WITH(NOLOCK) ON a.ASSETNUM = w.ASSETNUM AND a.SITEID = w.SITEID
-                WHERE a.GB_ASSETREGISTRATIONNO = @regNo
+                WHERE (a.gb_registrationno = @regNo OR a.gb_assetregistrationno = @regNo)
                   AND w.GB_DRIVERNAME IS NOT NULL AND w.GB_DRIVERNAME != ''
                 ORDER BY w.STATUSDATE DESC
             `;
@@ -406,20 +406,111 @@ export class VehicleService {
 
     static async getServiceHistory(regNo: string) {
         const query = `
-      SELECT TOP 5
-WOCOMPLETEDDATE as date,
-    WOMILEAGE as mileage,
-    GB_LOCATION as location,
-    WO_DESCRIPTION as description,
-    NATUREOFCOMPLAINT as repairs
-      FROM GBCustomerService
+      SELECT TOP 10
+        WORKTYPE as workType,
+        STATUS as status,
+        WOCOMPLETEDDATE as date,
+        LASTWOMILEAGE as mileage,
+        GB_LOCATION as location,
+        WO_DESCRIPTION as description,
+        NATUREOFCOMPLAINT as repairs
+      FROM GBCustomerService WITH(NOLOCK)
       WHERE GB_ASSETREGISTRATIONNO = @regNo
+        AND UPPER(STATUS) = 'CLOSED'
+        AND UPPER(WORKTYPE) IN ('SERVICE', 'REPAIR')
       ORDER BY WOCOMPLETEDDATE DESC
     `;
 
         return await executeQuery(query, [
             { name: 'regNo', type: sql.VarChar, value: regNo }
         ]);
+    }
+
+    /**
+     * Get servicing interval analysis — actual average vs standard
+     * Calculates average mileage and period between SERVICE work orders
+     */
+    static async getServicingAnalysis(regNo: string): Promise<any> {
+        try {
+            // Get all closed SERVICE work orders with dates and mileage (from Maximo)
+            const serviceQuery = `
+                SELECT gk.WOCOMPLETEDDATE as completedDate, gk.MILEAGE as mileage
+                FROM WORKORDER w WITH(NOLOCK)
+                JOIN ASSET a WITH(NOLOCK) ON a.ASSETNUM = w.ASSETNUM AND a.SITEID = w.SITEID
+                JOIN GB_KARDEX gk ON gk.WONUM = w.WONUM AND gk.ASSETNUM = w.ASSETNUM AND gk.SITEID = w.SITEID
+                WHERE (a.gb_registrationno = @regNo OR a.gb_assetregistrationno = @regNo)
+                  AND w.STATUS = 'CLOSED' AND w.WORKTYPE = 'SERVICE'
+                  AND gk.WOCOMPLETEDDATE IS NOT NULL AND gk.MILEAGE IS NOT NULL
+                ORDER BY gk.WOCOMPLETEDDATE ASC
+            `;
+            const services = await executeMaximoQuery(serviceQuery, [
+                { name: 'regNo', type: sql.NVarChar, value: regNo }
+            ]);
+
+            if (services.length < 2) {
+                return { error: `Not enough service records to calculate intervals (found ${services.length}).` };
+            }
+
+            // Get service standard (frequency and meter frequency from PM)
+            const standardQuery = `
+                SELECT TOP 1 pm.frequency as freqMonths, pmm.frequency as freqKm
+                FROM WORKORDER w WITH(NOLOCK)
+                JOIN ASSET a WITH(NOLOCK) ON a.ASSETNUM = w.ASSETNUM AND a.SITEID = w.SITEID
+                JOIN PM pm WITH(NOLOCK) ON pm.pmnum = w.pmnum AND pm.siteid = w.siteid
+                LEFT JOIN PMMETER pmm WITH(NOLOCK) ON pmm.pmnum = pm.pmnum AND pmm.siteid = pm.siteid
+                WHERE (a.gb_registrationno = @regNo OR a.gb_assetregistrationno = @regNo)
+                  AND w.WORKTYPE = 'SERVICE'
+                  AND pm.frequency IS NOT NULL
+                ORDER BY w.STATUSDATE DESC
+            `;
+            const standardResult = await executeMaximoQuery(standardQuery, [
+                { name: 'regNo', type: sql.NVarChar, value: regNo }
+            ]);
+
+            const standardKm = standardResult[0]?.freqKm || null;
+            const standardMonths = standardResult[0]?.freqMonths || null;
+
+            // Calculate intervals between consecutive services
+            let totalKmGap = 0;
+            let totalMonthGap = 0;
+            let intervals = 0;
+
+            for (let i = 1; i < services.length; i++) {
+                const prevMileage = parseFloat(services[i - 1].mileage);
+                const currMileage = parseFloat(services[i].mileage);
+                const prevDate = new Date(services[i - 1].completedDate);
+                const currDate = new Date(services[i].completedDate);
+
+                const kmGap = currMileage - prevMileage;
+                const monthGap = (currDate.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24 * 30.44);
+
+                if (kmGap > 0) {
+                    totalKmGap += kmGap;
+                    totalMonthGap += monthGap;
+                    intervals++;
+                }
+            }
+
+            if (intervals === 0) {
+                return { error: 'Could not calculate intervals — no valid mileage gaps found.' };
+            }
+
+            const avgKm = Math.round(totalKmGap / intervals);
+            const avgMonths = Math.round((totalMonthGap / intervals) * 10) / 10;
+
+            return {
+                totalServices: services.length,
+                actualAvgMileageInterval: avgKm,
+                standardMileageInterval: standardKm ? parseFloat(standardKm) : null,
+                mileageStatus: standardKm ? (avgKm <= parseFloat(standardKm) ? 'WITHIN STANDARD' : 'EXCEEDS STANDARD') : 'NO STANDARD SET',
+                actualAvgMonthInterval: avgMonths,
+                standardMonthInterval: standardMonths ? parseFloat(standardMonths) : null,
+                monthStatus: standardMonths ? (avgMonths <= parseFloat(standardMonths) ? 'WITHIN STANDARD' : 'EXCEEDS STANDARD') : 'NO STANDARD SET',
+            };
+        } catch (err) {
+            console.error('Error in servicing analysis:', err);
+            return null;
+        }
     }
 
     /**

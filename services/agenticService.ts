@@ -74,7 +74,7 @@ const ALL_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
         type: 'function',
         function: {
             name: 'getServiceHistory',
-            description: 'Get the last 5 service records for a vehicle including dates, mileage, location, and repairs done.',
+            description: 'Get the last 10 service and repair records for a vehicle including work type (SERVICE/REPAIR), dates, mileage, and description. Use this when asked about last servicing or repair history.',
             parameters: {
                 type: 'object',
                 properties: { regNo: { type: 'string', description: 'Vehicle registration number' } },
@@ -99,6 +99,18 @@ const ALL_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
         function: {
             name: 'getCustomerInfo',
             description: 'Get the customer information (owner name, company, contact) for a vehicle.',
+            parameters: {
+                type: 'object',
+                properties: { regNo: { type: 'string', description: 'Vehicle registration number' } },
+                required: ['regNo'],
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'getServicingAnalysis',
+            description: 'Get the actual average servicing interval (mileage and months) vs the servicing standard for a vehicle. Use when asked about servicing compliance, interval analysis, or whether a vehicle is serviced on time.',
             parameters: {
                 type: 'object',
                 properties: { regNo: { type: 'string', description: 'Vehicle registration number' } },
@@ -279,6 +291,12 @@ const toolExecutors: Record<string, ToolExecutor> = {
         return result;
     },
 
+    getServicingAnalysis: async (args) => {
+        const result = await VehicleService.getServicingAnalysis(args.regNo);
+        if (!result) return { error: `Could not analyze servicing intervals for vehicle ${args.regNo}.` };
+        return result;
+    },
+
     getDriverName: async (args) => {
         const result = await VehicleService.getDriverName(args.regNo);
         if (!result) return { error: `No driver name found for vehicle ${args.regNo}.` };
@@ -339,12 +357,12 @@ const toolExecutors: Record<string, ToolExecutor> = {
 const MODE_TOOLS: Record<Mode, string[]> = {
     default: [
         'getVehicleDetails', 'getSalesman', 'getDriverName', 'getPartHistory',
-        'getServiceHistory', 'getAccidentWorkOrders', 'getCustomerInfo',
+        'getServiceHistory', 'getServicingAnalysis', 'getAccidentWorkOrders', 'getCustomerInfo',
         'getPartsEntitlement',
     ],
     cse: [
         'getVehicleDetails', 'getSalesman', 'getDriverName', 'getPartHistory',
-        'getServiceHistory', 'getAccidentWorkOrders', 'getCustomerInfo',
+        'getServiceHistory', 'getServicingAnalysis', 'getAccidentWorkOrders', 'getCustomerInfo',
         'getPartsEntitlement',
         // CSE-specific
         'getCSEVehicleSummary', 'getServicingCompliance',
@@ -352,7 +370,7 @@ const MODE_TOOLS: Record<Mode, string[]> = {
     ],
     sse: [
         'getVehicleDetails', 'getSalesman', 'getDriverName', 'getPartHistory',
-        'getServiceHistory', 'getAccidentWorkOrders', 'getCustomerInfo',
+        'getServiceHistory', 'getServicingAnalysis', 'getAccidentWorkOrders', 'getCustomerInfo',
         'getPartsEntitlement',
         // SSE-specific
         'getCustomerVehicles', 'getCustomerSummary',
@@ -375,6 +393,7 @@ RULES:
 - If the user hasn't provided a vehicle registration number and the question requires one, ask for it.
 - Keep responses concise and conversational. Use plain text only (NO markdown: no **, *, #, or - bullets).
 - Do NOT add unsolicited advice like "ensure regular servicing" or "maintain warranty". Only answer what was asked.
+- When showing service history, ALWAYS show BOTH the last SERVICE and last REPAIR entries separately (they are different work types). Label them clearly as "Last Service" and "Last Repair".
 - Each piece of info on its own line with blank lines between sections.
 - End with a helpful follow-up suggestion on its own line.
 - For off-topic questions, politely redirect: "I specialize in vehicle service enquiries."

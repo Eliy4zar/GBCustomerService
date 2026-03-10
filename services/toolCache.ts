@@ -16,6 +16,7 @@ const TOOL_TTLS: Record<string, number> = {
 
     // Semi-static - cache 1 hour
     getDriverName: 3600,
+    getServicingAnalysis: 3600,
     getServiceHistory: 3600,
     getPartHistory: 3600,
     getAccidentWorkOrders: 3600,
