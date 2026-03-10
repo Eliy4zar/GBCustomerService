@@ -321,10 +321,10 @@ export class VehicleService {
     /**
      * Get driver name from Maximo WORKORDER table (most recent work order with driver info)
      */
-    static async getDriverName(regNo: string): Promise<string | null> {
+    static async getDriverName(regNo: string): Promise<{ driverName: string; driverContact: string | null } | null> {
         try {
             const query = `
-                SELECT TOP 1 w.GB_DRIVERNAME
+                SELECT TOP 1 w.GB_DRIVERNAME, w.GB_CUSTOMERDRIVERCONT as driverContact
                 FROM WORKORDER w WITH(NOLOCK)
                 JOIN ASSET a WITH(NOLOCK) ON a.ASSETNUM = w.ASSETNUM AND a.SITEID = w.SITEID
                 WHERE (a.gb_registrationno = @regNo OR a.gb_assetregistrationno = @regNo)
@@ -334,7 +334,13 @@ export class VehicleService {
             const result = await executeMaximoQuery(query, [
                 { name: 'regNo', type: sql.NVarChar, value: regNo }
             ]);
-            return result[0]?.GB_DRIVERNAME || null;
+            if (result[0]?.GB_DRIVERNAME) {
+                return {
+                    driverName: result[0].GB_DRIVERNAME,
+                    driverContact: result[0].driverContact || null
+                };
+            }
+            return null;
         } catch (err) {
             console.error('Failed to fetch driver name from Maximo:', err);
             return null;
@@ -1137,43 +1143,60 @@ export class VehicleService {
      */
     static async getPartsEntitlementAndConsumption(regNo: string): Promise<PartsEntitlementInfo | null> {
         try {
-            // Query the synced view which has parts entitlement data from BOT.py pipeline
+            // Query Maximo CAENTITLE directly via ASSET lookup
             const query = `
-                SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
-                SELECT TOP 1
-                    Vehicle,
-                    PARTS_ENTITLEMENT as partsEntitlement,
-                    PARTS_CONSUMED as partsConsumed,
-                    SERVICE_ENTITLEMENT as serviceEntitlement,
-                    SERVICE_USED as serviceUsed,
-                    ServicePackageCount,
-                    ServiceDoneCount,
-                    ServicePackageBalance
-                FROM GBVehicleNextService WITH(NOLOCK)
-                WHERE Vehicle = @regNo
+                SELECT ce.opscode, ce.quantity, ce.usedqty, ce.balanceqty,
+                       ce.startdate, ce.enddate, ce.lastwo, ce.lastwodate,
+                       ce.agreement, ce.gb_vehiclenum,
+                       c.description as opsDescription
+                FROM ASSET a WITH(NOLOCK)
+                JOIN CAENTITLE ce WITH(NOLOCK) ON ce.gb_vehiclenum = a.ASSETNUM
+                LEFT JOIN (
+                    SELECT gb_opscode, description,
+                           ROW_NUMBER() OVER (PARTITION BY gb_opscode ORDER BY craft) as rn
+                    FROM craft WITH(NOLOCK)
+                    WHERE gb_opscode IS NOT NULL
+                ) c ON c.gb_opscode = ce.opscode AND c.rn = 1
+                WHERE (a.gb_registrationno = @regNo OR a.gb_assetregistrationno = @regNo)
+                ORDER BY ce.opscode
             `;
 
-            const result = await executeQuery(query, [
+            const result = await executeMaximoQuery(query, [
                 { name: 'regNo', type: sql.NVarChar, value: regNo }
             ]);
 
             if (!result || result.length === 0) {
-                console.log(`No vehicle found for registration: ${regNo}`);
+                console.log(`No entitlement found for vehicle: ${regNo}`);
                 return null;
             }
 
-            const row = result[0];
-            const partsEntitlement = row.partsEntitlement || 0;
-            const partsConsumed = row.partsConsumed || 0;
-            const partsBalance = partsEntitlement - partsConsumed;
+            const agreement = result[0].agreement || null;
+            let totalQty = 0;
+            let totalUsed = 0;
+            let totalBalance = 0;
+
+            const entitlementDetails = result.map((row: any) => {
+                const qty = row.quantity || 0;
+                const used = row.usedqty || 0;
+                const balance = row.balanceqty != null ? Number(row.balanceqty) : (qty - used);
+                totalQty += qty;
+                totalUsed += used;
+                totalBalance += balance;
+                return {
+                    description: row.opsDescription || row.opscode,
+                    quantity: qty,
+                    usedQty: used,
+                    balanceQty: balance,
+                };
+            });
 
             return {
-                agreement: null, // Agreement info not available in the synced view
-                partsEntitlement,
-                partsConsumed,
-                partsBalance: partsBalance >= 0 ? partsBalance : 0,
-                entitlementDetails: [], // Detailed breakdown not available in synced view
-                consumptionDetails: [] // Detailed consumption not available in synced view
+                agreement,
+                partsEntitlement: totalQty,
+                partsConsumed: totalUsed,
+                partsBalance: totalBalance >= 0 ? totalBalance : 0,
+                entitlementDetails,
+                consumptionDetails: []
             };
         } catch (error) {
             console.error('Error fetching parts entitlement and consumption:', error);

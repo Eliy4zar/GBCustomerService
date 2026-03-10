@@ -122,7 +122,7 @@ const ALL_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
         type: 'function',
         function: {
             name: 'getDriverName',
-            description: 'Get the driver name for a vehicle from the most recent work order.',
+            description: 'Get the driver name and driver contact number for a vehicle from the most recent work order.',
             parameters: {
                 type: 'object',
                 properties: { regNo: { type: 'string', description: 'Vehicle registration number' } },
@@ -134,7 +134,7 @@ const ALL_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
         type: 'function',
         function: {
             name: 'getPartsEntitlement',
-            description: 'Get parts entitlement and consumption details for a vehicle under its service agreement.',
+            description: 'Get parts entitlement from CAENTITLE showing per-ops-code breakdown (description, total qty, used qty, balance qty) for a vehicle. Always display the full breakdown table to the user.',
             parameters: {
                 type: 'object',
                 properties: { regNo: { type: 'string', description: 'Vehicle registration number' } },
@@ -300,7 +300,7 @@ const toolExecutors: Record<string, ToolExecutor> = {
     getDriverName: async (args) => {
         const result = await VehicleService.getDriverName(args.regNo);
         if (!result) return { error: `No driver name found for vehicle ${args.regNo}.` };
-        return { driverName: result };
+        return result;
     },
 
     getPartsEntitlement: async (args) => {
@@ -393,7 +393,7 @@ RULES:
 - If the user hasn't provided a vehicle registration number and the question requires one, ask for it.
 - Keep responses concise and conversational. Use plain text only (NO markdown: no **, *, #, or - bullets).
 - Do NOT add unsolicited advice like "ensure regular servicing" or "maintain warranty". Only answer what was asked.
-- When showing service history, ALWAYS show BOTH the last SERVICE and last REPAIR entries separately (they are different work types). Label them clearly as "Last Service" and "Last Repair".
+- CRITICAL: When user asks about "last servicing", "when was last service", or any service history question, you MUST call getServiceHistory and show BOTH the most recent SERVICE entry AND the most recent REPAIR entry separately. Label them "Last Service" and "Last Repair" with date and mileage for each. Never show only one type.
 - Each piece of info on its own line with blank lines between sections.
 - End with a helpful follow-up suggestion on its own line.
 - For off-topic questions, politely redirect: "I specialize in vehicle service enquiries."
