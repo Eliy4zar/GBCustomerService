@@ -274,7 +274,7 @@ export class VehicleService {
                 SELECT TOP 1 pa.gb_salesmancode
                 FROM ASSET a WITH(NOLOCK)
                 JOIN PLUSPAGREEMENT pa WITH(NOLOCK) ON pa.agreement = a.GB_CUSTOMERAGREEMENT
-                WHERE a.GB_REGISTRATIONNO = @regNo
+                WHERE a.GB_ASSETREGISTRATIONNO = @regNo
                   AND pa.gb_salesmancode IS NOT NULL AND pa.gb_salesmancode != ''
             `;
             const result = await executeMaximoQuery(query, [
@@ -290,7 +290,7 @@ export class VehicleService {
             const fallbackQuery = `
                 SELECT TOP 1 GB_SALESMAN
                 FROM ASSET WITH(NOLOCK)
-                WHERE GB_REGISTRATIONNO = @regNo AND SITEID = 'GBE'
+                WHERE GB_ASSETREGISTRATIONNO = @regNo AND SITEID = 'GBE'
                   AND GB_SALESMAN IS NOT NULL AND GB_SALESMAN != ''
             `;
             const fallbackResult = await executeMaximoQuery(fallbackQuery, [
@@ -327,7 +327,7 @@ export class VehicleService {
                 SELECT TOP 1 w.GB_DRIVERNAME
                 FROM WORKORDER w WITH(NOLOCK)
                 JOIN ASSET a WITH(NOLOCK) ON a.ASSETNUM = w.ASSETNUM AND a.SITEID = w.SITEID
-                WHERE a.GB_REGISTRATIONNO = @regNo
+                WHERE a.GB_ASSETREGISTRATIONNO = @regNo
                   AND w.GB_DRIVERNAME IS NOT NULL AND w.GB_DRIVERNAME != ''
                 ORDER BY w.STATUSDATE DESC
             `;
