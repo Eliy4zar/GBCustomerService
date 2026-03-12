@@ -389,7 +389,7 @@ export default async function handler(
             if (contractEndDate) responseMessage += `\n\nContract End Date: ${contractEndDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
             if (endMileage) responseMessage += `\n\nEnd Mileage: ${endMileage} km`;
             if (factoryWarranty) responseMessage += `\n\nFactory Warranty: ${factoryWarranty}`;
-            if (vehicle.interval) responseMessage += `\n\nService Frequency: ${vehicle.servicePackageTotal} services at every interval of ${vehicle.interval}`;
+            if (vehicle.interval && vehicle.servicePackageTotal) responseMessage += `\n\nService Frequency: ${vehicle.servicePackageTotal} services at every interval of ${vehicle.interval}`;
             if (hasServicePackage) responseMessage += `\n\nPM Service Count: ${vehicle.servicePackageUsed} of ${vehicle.servicePackageTotal} completed (${vehicle.servicePackageRemaining} remaining)`;
             if (vehicle.partsEntitlement != null && vehicle.partsEntitlement > 0) responseMessage += `\n\nParts Entitlement: ${vehicle.partsConsumed?.toFixed(0) ?? 0} of ${vehicle.partsEntitlement.toFixed(0)} consumed`;
             if (salesmanCode) responseMessage += `\n\nSales Person Code: ${salesmanCode}`;
