@@ -175,9 +175,9 @@ export default async function handler(
         accident: ['accident', 'claim', 'crash', 'collision', 'damage', 'insurance', 'motor claim'],
         partsEnquiry: ['part', 'parts', 'spare', 'component'],
         renewal: ['renewal', 'renew'],
-        serviceContract: ['service contract', 'under contract', 'any contract', 'has contract', 'maintenance contract', 'service agreement', 'contract enquiry', 'contract quotation', 'contract pricing', 'contract price'],
+        serviceContract: ['service contract', 'under contract', 'any contract', 'has contract', 'maintenance contract', 'service agreement', 'contract enquiry', 'contract quotation', 'contract pricing', 'contract price', 'contract'],
         quotation: ['quotation', 'quote', 'pricing'],
-        contact: ['contact', 'phone', 'number', 'call', 'hotline', 'help', 'support'],
+        contact: ['contact us', 'contact number', 'contact info', 'phone', 'phone number', 'hotline', 'help line', 'helpline', 'support line'],
         location: ['location', 'loc', 'where', 'workshop', 'place', 'address', 'site'],
         lastService: ['last service', 'last time', 'previous', 'history', 'past service', 'had last', 'did last', 'done last', 'recent service', 'serviced'],
         mileage: ['mileage', 'odo', 'odometer', 'reading', 'km', 'distance'],
@@ -354,6 +354,17 @@ export default async function handler(
             const commenceMatch = remarks.match(/COMMENCE\s+FROM\s+(\d{2}\/\d{2}\/\d{4})\s*TO\s*(\d{2}\/\d{2}\/\d{4})/i);
             const dashDateMatch = !commenceMatch ? remarks.match(/(\d{2}\/\d{2}\/\d{4})\s*-\s*(\d{2}\/\d{2}\/\d{4})/) : null;
             const contractPeriod = commenceMatch ? `${commenceMatch[1]} to ${commenceMatch[2]}` : dashDateMatch ? `${dashDateMatch[1]} to ${dashDateMatch[2]}` : null;
+            const endMileageMatch = remarks.match(/(?:END\s*(?:MILEAGE|KM)|(?:UP\s*TO|UNTIL|MAX(?:IMUM)?)\s*[\d,]+\s*km)/i);
+            const endKmMatch = remarks.match(/([\d,]+)\s*km/i);
+            const endMileage = endMileageMatch && endKmMatch ? endKmMatch[1] : null;
+
+            // Fetch salesman code
+            let salesmanCode: string | null = null;
+            try {
+                salesmanCode = await VehicleService.getSalesman(vehicle.regNo);
+            } catch (err) {
+                console.error('Error fetching salesman:', err);
+            }
 
             if (contractEndDate && hasServicePackage) {
                 const isExpired = contractEndDate < now;
@@ -375,10 +386,13 @@ export default async function handler(
 
             if (packageType) responseMessage += `\n\nPackage Type: ${packageType} (${packageTypeLabels[packageType] || packageType})`;
             if (contractPeriod) responseMessage += `\n\nContract Period: ${contractPeriod}`;
+            if (contractEndDate) responseMessage += `\n\nContract End Date: ${contractEndDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+            if (endMileage) responseMessage += `\n\nEnd Mileage: ${endMileage} km`;
             if (factoryWarranty) responseMessage += `\n\nFactory Warranty: ${factoryWarranty}`;
             if (vehicle.interval) responseMessage += `\n\nService Frequency: ${vehicle.servicePackageTotal} services at every interval of ${vehicle.interval}`;
-            if (hasServicePackage) responseMessage += `\n\nServices Used: ${vehicle.servicePackageUsed} of ${vehicle.servicePackageTotal} (${vehicle.servicePackageRemaining} remaining)`;
+            if (hasServicePackage) responseMessage += `\n\nPM Service Count: ${vehicle.servicePackageUsed} of ${vehicle.servicePackageTotal} completed (${vehicle.servicePackageRemaining} remaining)`;
             if (vehicle.partsEntitlement != null && vehicle.partsEntitlement > 0) responseMessage += `\n\nParts Entitlement: ${vehicle.partsConsumed?.toFixed(0) ?? 0} of ${vehicle.partsEntitlement.toFixed(0)} consumed`;
+            if (salesmanCode) responseMessage += `\n\nSales Person Code: ${salesmanCode}`;
 
             return respondDirect(responseMessage, vehicle.regNo, ['Warranty status', 'Service history', 'Contact support']);
         }
