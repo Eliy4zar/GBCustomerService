@@ -42,9 +42,8 @@ export default async function handler(
     }
 
     // CACHE: Check if we have a cached response for this query
-    // Skip stale AI-powered cache entries — direct handlers now provide consistent responses
     const cachedResponse = CacheService.get(query, regNo || null);
-    if (cachedResponse && !cachedResponse.aiPowered) {
+    if (cachedResponse) {
         console.log('✓ Returning cached response');
         return res.status(200).json(cachedResponse);
     }
@@ -161,371 +160,7 @@ export default async function handler(
         });
     }
 
-    // ============ DIRECT HANDLERS (before AI/Agentic for consistent responses) ============
-    // Intent Keywords Mapping
-    const intents = {
-        summary: ['info', 'summary', 'detail', 'everything', 'all', 'full', 'tell me', 'show me', 'what do you have', 'what do you know'],
-        serviceDue: ['due', 'when is', 'next service', 'upcoming', 'schedule', 'calendar'],
-        serviceType: ['kind', 'type', 'duration', 'long', 'length', 'how long', 'what service'],
-        warranty: ['warranty', 'wty', 'guarantee', 'coverage', 'expire', 'validity', 'under warranty'],
-        package: ['package', 'pkg', 'balance', 'remaining', 'count', 'left', 'how many'],
-        booking: ['book', 'booking', 'appointment', 'schedule service', 'make appointment'],
-        sales: ['sales', 'buy', 'purchase', 'fuso', 'fiat', 'iveco', 'foton'],
-        breakdown: ['breakdown', 'broke down', 'stuck', 'emergency', 'urgent', 'roadside'],
-        accident: ['accident', 'claim', 'crash', 'collision', 'damage', 'insurance', 'motor claim'],
-        partsEnquiry: ['spare part', 'parts enquiry', 'parts department', 'buy part', 'order part', 'component price'],
-        renewal: ['renewal', 'renew'],
-        serviceContract: ['service contract', 'under contract', 'any contract', 'has contract', 'maintenance contract', 'service agreement', 'contract enquiry', 'contract quotation', 'contract pricing', 'contract price', 'contract', 'entitlement'],
-        quotation: ['quotation', 'quote', 'pricing'],
-        contact: ['contact us', 'contact number', 'contact info', 'phone', 'phone number', 'hotline', 'help line', 'helpline', 'support line'],
-        location: ['location', 'loc', 'where', 'workshop', 'place', 'address', 'site'],
-        lastService: ['last service', 'last time', 'previous', 'history', 'past service', 'had last', 'did last', 'done last', 'recent service', 'serviced'],
-        mileage: ['mileage', 'odo', 'odometer', 'reading', 'km', 'distance'],
-        battery: ['battery', 'batt', 'accumulator'],
-        timingBelt: ['timing belt', 'cam belt'],
-        tyre: ['tyre', 'tire', 'tyres', 'tires', 'wheel'],
-        interval: ['interval', 'freq', 'frequency', 'how often'],
-        repairs: ['repair', 'repairs', 'repair history', 'recent repairs', 'what repairs', 'any repairs'],
-        nextMileage: ['next mileage', 'service mileage', 'what mileage', 'km for service']
-    };
-
-    const checkIntent = (q: string, keywords: string[]) => keywords.some(k => q.includes(k));
-    const isAskingAboutPast = (q: string) => {
-        const pastIndicators = ['last', 'previous', 'past', 'history', 'had', 'did', 'was', 'changed', 'replaced', 'done'];
-        return pastIndicators.some(p => q.includes(p));
-    };
-    const workshopNames = ['tuas', 'changi', 'pandan', 'ang mo kio', 'amk', 'woodlands'];
-    const mentionsWorkshop = workshopNames.some(w => lowerQuery.includes(w));
-    const formatDate = (date: Date | null | undefined) => date ? new Date(date).toLocaleDateString() : 'N/A';
-    const formatWarrantyDate = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-
-    // Helper to return direct response with caching
-    const respondDirect = (msg: string, vehReg?: string, suggestions?: string[]) => {
-        const response: ResponseData = { message: msg, vehicleReg: vehReg, aiPowered: false, suggestions };
-        CacheService.set(query, vehicleReg, response, CacheService.getTTLForQuery(query));
-        return res.status(200).json(response);
-    };
-
-    // --- CONTACT HANDLERS (no vehicle needed) ---
-
-    // Booking / Appointment
-    if (checkIntent(lowerQuery, intents.booking)) {
-        return respondDirect("To book a service appointment:\n\nBooking Hotline: 6864 0698\n\nOnline Booking:\n\nFUSO: https://www.goldbell.com.sg/service-booking-fuso/\n\nFIAT: https://www.goldbell.com.sg/service-booking-fiat-professional/",
-            vehicleReg || undefined, ['Service package', 'Warranty status', 'Workshop locations']);
-    }
-
-    // Sales Enquiries (but not "salesman" queries - those need AI)
-    const isSalesmanQuery = /salesm|sales\s*(person|rep|consultant)/i.test(lowerQuery);
-    if (checkIntent(lowerQuery, intents.sales) && !isSalesmanQuery) {
-        if (lowerQuery.includes('foton')) {
-            return respondDirect("For FOTON Sales enquiries, please call 9117 0007.");
-        }
-        return respondDirect("For FUSO/FIAT/IVECO Sales enquiries, please call 9111 0007.\nFor FOTON Sales, please call 9117 0007.");
-    }
-
-    // Breakdown Assistance
-    if (checkIntent(lowerQuery, intents.breakdown)) {
-        return respondDirect("For urgent breakdown assistance, please call 9128 5667. This line is for priority assistance.");
-    }
-
-    // Accident / Motor Claims
-    if (checkIntent(lowerQuery, intents.accident)) {
-        return respondDirect("For motor claims and accident repairs, please call 9755 7336.");
-    }
-
-    // Parts Department
-    if (checkIntent(lowerQuery, intents.partsEnquiry)) {
-        return respondDirect("Parts Department:\n• Clorens: 6864 0939\n• Lawrence: 6864 0910");
-    }
-
-    // Service Contract Renewal
-    if (checkIntent(lowerQuery, intents.renewal)) {
-        return respondDirect("For service contract renewal, please contact Nancy Lim (SSE) at 6864 0691.");
-    }
-
-    // Service Package Quotation
-    if (checkIntent(lowerQuery, intents.quotation)) {
-        return respondDirect(`To get a service package quotation, you can contact:\n\n• General Hotline: 6864 0698 (Call Centre)\n\nLocation-Specific Contacts:\n• Tuas Branch: Kristy - 6864 0686\n• Changi Branch: Justin Yin Seng Wen - 6592 8870`);
-    }
-
-    // General Contact
-    if (checkIntent(lowerQuery, intents.contact)) {
-        return respondDirect("General Hotline: 6864 0698\n\nFor specific enquiries:\n• Breakdown: 9128 5667\n• Sales: 9111 0007\n• Motor Claims: 9755 7336\n• Parts: 6864 0939");
-    }
-
-    // Location / Workshop
-    if (checkIntent(lowerQuery, intents.location) || mentionsWorkshop) {
-        const workshops: Record<string, string> = {
-            'tuas': 'Tuas: 8 Tuas Avenue 18, S638892 (Tel: 9755 7336)',
-            'changi': 'Changi: 48 Changi South Street 1, S486130 (Tel: 9755 7336)',
-            'pandan': 'Pandan: Block K, Pandan Loop Ind. Estate, #01-12, S128219 (Tel: 8525 7679)',
-            'ang mo kio': 'Ang Mo Kio: Block 5035 Ang Mo Kio Industrial Park 2, #01-363, S569538 (Tel: 9739 6433)',
-            'amk': 'Ang Mo Kio: Block 5035 Ang Mo Kio Industrial Park 2, #01-363, S569538 (Tel: 9739 6433)',
-            'woodlands': 'Woodlands: 39 Woodlands Close #01-28 Mega @ Woodlands, S737856 (Tel: 9739 6433)'
-        };
-        for (const [key, address] of Object.entries(workshops)) {
-            if (lowerQuery.includes(key)) {
-                return respondDirect(address);
-            }
-        }
-        return respondDirect("Our Workshop Locations:\n• Tuas: 8 Tuas Avenue 18, S638892 (Tel: 9755 7336)\n• Changi: 48 Changi South Street 1, S486130 (Tel: 9755 7336)\n• Pandan: Block K, Pandan Loop Ind. Estate, #01-12, S128219 (Tel: 8525 7679)\n• Ang Mo Kio: Block 5035 AMK Industrial Park 2, #01-363, S569538 (Tel: 9739 6433)\n• Woodlands: 39 Woodlands Close #01-28, S737856 (Tel: 9739 6433)");
-    }
-
-    // --- VEHICLE-DEPENDENT HANDLERS ---
-
-    // Fetch vehicle data once for all handlers below
-    let vehicle: any = null;
-    const effectiveVehicleReg = vehicleReg || regNo || null;
-
-    if (effectiveVehicleReg) {
-        try {
-            vehicle = await VehicleService.getVehicleDetails(effectiveVehicleReg);
-        } catch (err) {
-            console.error('Error fetching vehicle:', err);
-        }
-    }
-
-    // Handle when user just provides a vehicle registration number
-    if (queryIsJustVehicleReg && vehicle) {
-        const batteryStatus = vehicle.batteryReplaced === 'Yes'
-            ? `Yes (${formatDate(vehicle.batteryReplacementDate)})`
-            : 'No';
-        return respondDirect(`I found vehicle ${vehicle.regNo}. Here's a quick summary:\n\n• Next Service Date: ${formatDate(vehicle.nextServiceDate)}\n• Next Service Due At: ${vehicle.nextServiceMileage?.toLocaleString() ?? 'N/A'} km\n• Current Mileage: ${vehicle.currentMileage?.toLocaleString() ?? 'N/A'} km\n• Service Package: ${vehicle.servicePackageRemaining ?? 'N/A'} of ${vehicle.servicePackageTotal ?? 'N/A'} remaining\n• Last Service: ${formatDate(vehicle.lastServiceDate)}\n• Last Repair: ${vehicle.lastRepairDate ? formatDate(vehicle.lastRepairDate) : 'None recorded'}\n• Battery Replaced: ${batteryStatus}\n• Workshop: ${vehicle.location || 'Not assigned'}\n\nWhat would you like to know? You can ask about warranty, mileage, repairs, battery, or contacts.`,
-            vehicle.regNo);
-    }
-
-    // If we have a vehicle, run all vehicle-dependent handlers
-    if (vehicle) {
-        // WARRANTY
-        if (checkIntent(lowerQuery, intents.warranty)) {
-            const now = new Date();
-            const originalDate = vehicle.warrantyEndDate ? new Date(vehicle.warrantyEndDate) : null;
-            const extendedDate = vehicle.warrantyExtendDate ? new Date(vehicle.warrantyExtendDate) : null;
-
-            const detailKeywords = ['detail', 'type', 'mileage', 'km', 'term', 'condition', 'what is covered', 'what\'s covered', 'include', 'list'];
-            const wantsDetails = detailKeywords.some((k: string) => lowerQuery.includes(k));
-
-            let responseMessage = '';
-            if (originalDate) {
-                const isExpired = originalDate < now;
-                const status = isExpired ? '(Expired)' : '(Active)';
-                responseMessage = `**Warranty End Date:** ${formatWarrantyDate(originalDate)} ${status}`;
-                if (extendedDate) {
-                    const extIsExpired = extendedDate < now;
-                    const extStatus = extIsExpired ? '(Expired)' : '(Active)';
-                    responseMessage += `\n**Extended Warranty End Date:** ${formatWarrantyDate(extendedDate)} ${extStatus}`;
-                }
-            } else if (extendedDate) {
-                const extIsExpired = extendedDate < now;
-                const extStatus = extIsExpired ? '(Expired)' : '(Active)';
-                responseMessage = `**Extended Warranty End Date:** ${formatWarrantyDate(extendedDate)} ${extStatus}`;
-            } else {
-                responseMessage = `Warranty date information is not available for vehicle ${vehicle.regNo}.`;
-            }
-
-            if (wantsDetails && vehicle.internalRemarks) {
-                responseMessage += `\n\n**Warranty Details:**\n${vehicle.internalRemarks}`;
-            }
-
-            return respondDirect(responseMessage, vehicle.regNo,
-                wantsDetails ? ['Warranty status', 'Service package balance', 'Contact support']
-                             : ['Warranty details', 'Service package balance', 'Next service date']);
-        }
-
-        // SERVICE CONTRACT
-        if (checkIntent(lowerQuery, intents.serviceContract)) {
-            const contractEndDate = vehicle.contractEndDate ? new Date(vehicle.contractEndDate) : null;
-            const now = new Date();
-            let responseMessage = '';
-            const hasServicePackage = vehicle.servicePackageTotal > 0;
-
-            const packageTypeMatch = vehicle.serviceType?.match(/^(PMP|PMS|CMP|MCP|ECVPMP|ECVPMS|ECVCMP|ECVMCP)/i);
-            const packageType = packageTypeMatch ? packageTypeMatch[1].toUpperCase() : null;
-            const packageTypeLabels: Record<string, string> = {
-                'PMP': 'Preventive Maintenance Package', 'PMS': 'Preventive Maintenance Service',
-                'CMP': 'Comprehensive Maintenance Package', 'MCP': 'Maintenance & Component Package',
-                'ECVPMP': 'Preventive Maintenance Package', 'ECVPMS': 'Preventive Maintenance Service',
-                'ECVCMP': 'Comprehensive Maintenance Package', 'ECVMCP': 'Maintenance & Component Package',
-            };
-
-            const remarks = vehicle.internalRemarks || '';
-            const factoryWarrantyMatch = remarks.match(/FACTORY WARRANTY[- ]*(\d+\s*Years?\s*(?:Or|or)\s*[\d,]+\s*km)/i);
-            const factoryWarranty = factoryWarrantyMatch ? factoryWarrantyMatch[1] : null;
-            const commenceMatch = remarks.match(/COMMENCE\s+FROM\s+(\d{2}\/\d{2}\/\d{4})\s*TO\s*(\d{2}\/\d{2}\/\d{4})/i);
-            const dashDateMatch = !commenceMatch ? remarks.match(/(\d{2}\/\d{2}\/\d{4})\s*-\s*(\d{2}\/\d{2}\/\d{4})/) : null;
-            const contractPeriod = commenceMatch ? `${commenceMatch[1]} to ${commenceMatch[2]}` : dashDateMatch ? `${dashDateMatch[1]} to ${dashDateMatch[2]}` : null;
-            const endMileageMatch = remarks.match(/(?:END\s*(?:MILEAGE|KM)|(?:UP\s*TO|UNTIL|MAX(?:IMUM)?)\s*[\d,]+\s*km)/i);
-            const endKmMatch = remarks.match(/([\d,]+)\s*km/i);
-            const endMileage = endMileageMatch && endKmMatch ? endKmMatch[1] : null;
-
-            // Fetch salesman code
-            let salesmanCode: string | null = null;
-            try {
-                salesmanCode = await VehicleService.getSalesman(vehicle.regNo);
-            } catch (err) {
-                console.error('Error fetching salesman:', err);
-            }
-
-            if (contractEndDate && hasServicePackage) {
-                const isExpired = contractEndDate < now;
-                const formattedEndDate = contractEndDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-                responseMessage = isExpired
-                    ? `Your vehicle ${vehicle.regNo} had a service contract that expired on ${formattedEndDate}.`
-                    : `Yes, your vehicle ${vehicle.regNo} is under a service contract until ${formattedEndDate}.`;
-            } else if (hasServicePackage) {
-                responseMessage = `Your vehicle ${vehicle.regNo} has a service package.`;
-            } else if (contractEndDate) {
-                const isExpired = contractEndDate < now;
-                const formattedEndDate = contractEndDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-                responseMessage = isExpired
-                    ? `Your vehicle ${vehicle.regNo} had a contract that expired on ${formattedEndDate}.`
-                    : `Your vehicle ${vehicle.regNo} has a contract until ${formattedEndDate}.`;
-            } else {
-                responseMessage = `No service contract information found for vehicle ${vehicle.regNo}. Please contact the General Hotline at 6864 0698 for more details.`;
-            }
-
-            if (packageType) responseMessage += `\n\nPackage Type: ${packageType} (${packageTypeLabels[packageType] || packageType})`;
-            if (contractPeriod) responseMessage += `\n\nContract Period: ${contractPeriod}`;
-            if (contractEndDate) responseMessage += `\n\nContract End Date: ${contractEndDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
-            if (endMileage) responseMessage += `\n\nEnd Mileage: ${endMileage} km`;
-            if (factoryWarranty) responseMessage += `\n\nFactory Warranty: ${factoryWarranty}`;
-            if (vehicle.interval && vehicle.servicePackageTotal) responseMessage += `\n\nService Frequency: ${vehicle.servicePackageTotal} services at every interval of ${vehicle.interval}`;
-            if (hasServicePackage) responseMessage += `\n\nPM Service Count: ${vehicle.servicePackageUsed} of ${vehicle.servicePackageTotal} completed (${vehicle.servicePackageRemaining} remaining)`;
-            if (vehicle.partsEntitlement != null && vehicle.partsEntitlement > 0) responseMessage += `\n\nParts Entitlement: ${vehicle.partsConsumed?.toFixed(0) ?? 0} of ${vehicle.partsEntitlement.toFixed(0)} consumed`;
-            if (salesmanCode) responseMessage += `\n\nSales Person Code: ${salesmanCode}`;
-
-            return respondDirect(responseMessage, vehicle.regNo, ['Warranty status', 'Service history', 'Contact support']);
-        }
-
-        // SUMMARY / MORE INFO (skip if asking about workshop)
-        if (checkIntent(lowerQuery, intents.summary) && !mentionsWorkshop) {
-            const now = new Date();
-            const origW = vehicle.warrantyEndDate ? new Date(vehicle.warrantyEndDate) : null;
-            const extW = vehicle.warrantyExtendDate ? new Date(vehicle.warrantyExtendDate) : null;
-            let warrantyStatus = 'N/A';
-            if (origW) {
-                const isExp = origW < now;
-                warrantyStatus = `${formatDate(origW)} ${isExp ? '(Expired)' : '(Active)'}`;
-                if (extW) {
-                    const extExp = extW < now;
-                    warrantyStatus += `\n• Extended Warranty: ${formatDate(extW)} ${extExp ? '(Expired)' : '(Active)'}`;
-                }
-            } else if (extW) {
-                const extExp = extW < now;
-                warrantyStatus = `Extended: ${formatDate(extW)} ${extExp ? '(Expired)' : '(Active)'}`;
-            }
-            const batteryStatus = vehicle.batteryReplaced === 'Yes' ? `Yes (${formatDate(vehicle.batteryReplacementDate)})` : 'No';
-
-            return respondDirect(`Here's what I know about vehicle ${vehicle.regNo}:\n\nSERVICE INFO:\n• Next Service: ${vehicle.serviceType || 'N/A'} on ${formatDate(vehicle.nextServiceDate)}\n• Next Service Mileage: ${vehicle.nextServiceMileage?.toLocaleString() ?? 'N/A'} km\n• Current Mileage: ${vehicle.currentMileage?.toLocaleString() ?? 'N/A'} km\n• Service Interval: ${vehicle.serviceInterval || vehicle.interval || 'Standard'}\n• Workshop: ${vehicle.location || 'Not assigned'}\n\nPACKAGE & WARRANTY:\n• Warranty: ${warrantyStatus}\n• Service Package: ${vehicle.servicePackageRemaining ?? 'N/A'} of ${vehicle.servicePackageTotal ?? 'N/A'} remaining\n\nREPAIR HISTORY:\n• Last Service: ${formatDate(vehicle.lastServiceDate)} at ${vehicle.lastMileage?.toLocaleString() ?? 'N/A'} km\n• Last Repair: ${vehicle.lastRepairDate ? formatDate(vehicle.lastRepairDate) + ' - ' + (vehicle.lastRepairDescription?.substring(0, 50) || 'N/A') : 'None recorded'}\n• Battery Replaced: ${batteryStatus}\n\nNeed more details? Ask about warranty, repairs, battery, or contact info.`,
-                vehicle.regNo);
-        }
-
-        // SERVICE DUE
-        if (checkIntent(lowerQuery, intents.serviceDue)) {
-            return respondDirect(`Your vehicle ${vehicle.regNo} is due for ${vehicle.serviceType || 'service'} on ${vehicle.nextServiceDate ? new Date(vehicle.nextServiceDate).toLocaleDateString() : 'N/A'}.`,
-                vehicle.regNo, ['Service package balance', 'Workshop location', 'Book appointment']);
-        }
-
-        // SERVICE TYPE/DURATION (skip if asking about past)
-        if (checkIntent(lowerQuery, intents.serviceType) && !isAskingAboutPast(lowerQuery)) {
-            return respondDirect(`The next service is ${vehicle.serviceType}. It typically takes about 4-6 hours.`, vehicle.regNo);
-        }
-
-        // PAST SERVICE - SPECIFIC PARTS (tyre, battery, belt, etc.)
-        const specificParts = ['tyre', 'tire', 'battery', 'belt', 'oil', 'brake', 'filter'];
-        const asksAboutSpecificPart = specificParts.some(p => lowerQuery.includes(p));
-        if (isAskingAboutPast(lowerQuery) && asksAboutSpecificPart) {
-            let partName = 'Part';
-            if (lowerQuery.includes('tyre') || lowerQuery.includes('tire')) partName = 'Tyre';
-            else if (lowerQuery.includes('battery')) partName = 'Battery';
-            else if (lowerQuery.includes('belt')) partName = 'Timing Belt';
-            else if (lowerQuery.includes('oil')) partName = 'Oil';
-            else if (lowerQuery.includes('brake')) partName = 'Brake';
-            else if (lowerQuery.includes('filter')) partName = 'Filter';
-            const history = await VehicleService.getPartHistory(vehicle.regNo, partName);
-            return respondDirect(history || `No history found for '${partName}' replacement for vehicle ${vehicle.regNo}. For parts enquiries, contact Parts Department: Clorens 6864 0939 or Lawrence 6864 0910.`,
-                vehicle.regNo);
-        }
-
-        // PAST SERVICE - GENERIC
-        if (isAskingAboutPast(lowerQuery) && (lowerQuery.includes('service') || lowerQuery.includes('servic'))) {
-            if (!vehicle.lastServiceDate) {
-                return respondDirect(`No service history found for your vehicle ${vehicle.regNo}.`, vehicle.regNo);
-            }
-            return respondDirect(`Your last service was completed on ${formatDate(vehicle.lastServiceDate)} at ${vehicle.lastMileage ?? 'N/A'} km. Repair work: ${vehicle.lastRepairJob || 'No additional repairs'}.`,
-                vehicle.regNo);
-        }
-
-        // SERVICE PACKAGE
-        if (checkIntent(lowerQuery, intents.package)) {
-            return respondDirect(`Your service package includes ${vehicle.servicePackageTotal} services. You have completed ${vehicle.servicePackageUsed} services and have ${vehicle.servicePackageRemaining} services remaining.`,
-                vehicle.regNo, ['Next service date', 'Warranty status', 'Service contract']);
-        }
-
-        // LAST SERVICE
-        if (checkIntent(lowerQuery, intents.lastService)) {
-            if (!vehicle.lastServiceDate) {
-                return respondDirect(`No service history found for your vehicle ${vehicle.regNo}.`, vehicle.regNo);
-            }
-            return respondDirect(`Your last service was completed on ${formatDate(vehicle.lastServiceDate)} at ${vehicle.lastMileage ?? 'N/A'} km. Repair work: ${vehicle.lastRepairJob || 'No additional repairs'}.`,
-                vehicle.regNo);
-        }
-
-        // MILEAGE
-        if (checkIntent(lowerQuery, intents.mileage)) {
-            return respondDirect(vehicle.currentMileage != null
-                ? `The current mileage for your vehicle ${vehicle.regNo} is ${vehicle.currentMileage} km.`
-                : `Mileage information is not available for your vehicle ${vehicle.regNo}.`,
-                vehicle.regNo);
-        }
-
-        // BATTERY
-        if (checkIntent(lowerQuery, intents.battery)) {
-            const history = await VehicleService.getPartHistory(vehicle.regNo, 'Battery');
-            return respondDirect(history || `No history found for 'Battery' replacement for vehicle ${vehicle.regNo}.`, vehicle.regNo);
-        }
-
-        // TIMING BELT
-        if (checkIntent(lowerQuery, intents.timingBelt)) {
-            const history = await VehicleService.getPartHistory(vehicle.regNo, 'Timing Belt');
-            return respondDirect(history || `No history found for 'Timing Belt' replacement for vehicle ${vehicle.regNo}.`, vehicle.regNo);
-        }
-
-        // TYRE
-        if (checkIntent(lowerQuery, intents.tyre)) {
-            const history = await VehicleService.getPartHistory(vehicle.regNo, 'Tyre');
-            return respondDirect(history || `No history found for 'Tyre' replacement for vehicle ${vehicle.regNo}. For tyre enquiries, contact Parts Department: Clorens 6864 0939 or Lawrence 6864 0910.`,
-                vehicle.regNo);
-        }
-
-        // INTERVAL
-        if (checkIntent(lowerQuery, intents.interval)) {
-            return respondDirect(`The service interval for your vehicle is ${vehicle.serviceInterval || vehicle.interval || 'standard'}.`, vehicle.regNo);
-        }
-
-        // REPAIRS / REPAIR HISTORY
-        if (checkIntent(lowerQuery, intents.repairs)) {
-            if (vehicle.recentRepairs) {
-                const repairs = vehicle.recentRepairs.split(' | ').map((r: string) => `• ${r}`).join('\n');
-                return respondDirect(`Recent repairs for vehicle ${vehicle.regNo}:\n\n${repairs}`, vehicle.regNo);
-            } else if (vehicle.lastRepairDate) {
-                return respondDirect(`Last repair for vehicle ${vehicle.regNo}:\n• Date: ${formatDate(vehicle.lastRepairDate)}\n• Details: ${vehicle.lastRepairDescription || 'N/A'}`, vehicle.regNo);
-            }
-            return respondDirect(`No repair history found for vehicle ${vehicle.regNo}.`, vehicle.regNo);
-        }
-
-        // NEXT SERVICE MILEAGE
-        if (checkIntent(lowerQuery, intents.nextMileage)) {
-            if (vehicle.nextServiceMileage) {
-                return respondDirect(`Your vehicle ${vehicle.regNo} is due for service at ${vehicle.nextServiceMileage.toLocaleString()} km.\nCurrent mileage: ${vehicle.currentMileage?.toLocaleString() ?? 'N/A'} km`,
-                    vehicle.regNo);
-            }
-            return respondDirect(`Next service mileage information is not available for vehicle ${vehicle.regNo}.`, vehicle.regNo);
-        }
-    }
-    // ============ END DIRECT HANDLERS ============
-
-    // ============ AGENTIC MODE (AI fallback for unmatched queries) ============
+    // ============ AGENTIC MODE ============
     // When USE_AGENTIC is true, let the AI decide what tools to call
     if (USE_AGENTIC && useAI) {
         try {
@@ -775,10 +410,51 @@ Would you like details on any specific vehicle?`;
         });
     }
 
-    // If no vehicle reg and not a contact query, ask for vehicle reg or use AI
+    // Handle when user just provides a vehicle registration number - show vehicle summary
+    if (queryIsJustVehicleReg && vehicleReg) {
+        try {
+            const vehicle = await VehicleService.getVehicleDetails(vehicleReg);
+            if (vehicle) {
+                const formatDate = (date: Date | null | undefined) => {
+                    if (!date) return 'N/A';
+                    return new Date(date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+                };
+                const batteryStatus = vehicle.batteryReplaced === 'Yes'
+                    ? `Yes (${formatDate(vehicle.batteryReplacementDate)})`
+                    : 'No';
+                const summary = `I found vehicle ${vehicle.regNo}. Here's a quick summary:
+
+• Next Service Date: ${formatDate(vehicle.nextServiceDate)}
+• Next Service Due At: ${vehicle.nextServiceMileage?.toLocaleString() ?? 'N/A'} km
+• Current Mileage: ${vehicle.currentMileage?.toLocaleString() ?? 'N/A'} km
+• Service Package: ${vehicle.servicePackageRemaining ?? 'N/A'} of ${vehicle.servicePackageTotal ?? 'N/A'} remaining
+• Last Service: ${formatDate(vehicle.lastServiceDate)}
+• Last Repair: ${vehicle.lastRepairDate ? formatDate(vehicle.lastRepairDate) : 'None recorded'}
+• Battery Replaced: ${batteryStatus}
+• Workshop: ${vehicle.location || 'Not assigned'}
+
+What would you like to know? You can ask about warranty, mileage, repairs, battery, or contacts.`;
+                return res.status(200).json({
+                    message: summary,
+                    vehicleReg: vehicle.regNo,
+                    aiPowered: false
+                });
+            } else {
+                return res.status(200).json({
+                    message: `I couldn't find vehicle ${vehicleReg} in our system. Please verify the registration number.`
+                });
+            }
+        } catch (error) {
+            console.error('Error looking up vehicle:', error);
+        }
+    }
+
+    // If AI is enabled and no vehicle reg, let AI handle the query
+    // AI will either ask for vehicle reg (for valid queries) or reject off-topic queries
     if (!vehicleReg && !isContactQuery) {
         if (useAI) {
             try {
+                console.log('Using AI mode for query without vehicle reg');
                 const aiResponse = await AIService.generateResponse(query, null, conversationHistory);
                 return res.status(200).json({
                     message: aiResponse.message,
@@ -787,59 +463,624 @@ Would you like details on any specific vehicle?`;
                 });
             } catch (aiError: any) {
                 console.error('AI service failed:', aiError.message);
+                // Fall through to default message
             }
         }
         return res.status(200).json({ message: "Please provide your vehicle registration number (e.g., XE1234Y), or I can help you with workshop locations, booking appointments, or general enquiries." });
     }
 
-    // ============ AI FALLBACK (for queries not matched by direct handlers) ============
-    // Fetch additional data for AI context
+    // Intent Keywords Mapping
+    const intents = {
+        summary: ['info', 'summary', 'detail', 'everything', 'all', 'full', 'tell me', 'show me', 'what do you have', 'what do you know'],
+        serviceDue: ['due', 'when is', 'next service', 'upcoming', 'schedule', 'calendar'],
+        serviceType: ['kind', 'type', 'duration', 'long', 'length', 'how long', 'what service'],
+        warranty: ['warranty', 'wty', 'guarantee', 'coverage', 'expire', 'validity'],
+        package: ['package', 'pkg', 'balance', 'remaining', 'count', 'left', 'how many'],
+        // Contact-related intents (more specific)
+        booking: ['book', 'booking', 'appointment', 'schedule service', 'make appointment'],
+        sales: ['sales', 'buy', 'purchase', 'fuso', 'fiat', 'iveco', 'foton'],
+        breakdown: ['breakdown', 'broke down', 'stuck', 'emergency', 'urgent', 'roadside'],
+        accident: ['accident', 'claim', 'crash', 'collision', 'damage', 'insurance', 'motor claim'],
+        partsEnquiry: ['part', 'parts', 'spare', 'component'],
+        renewal: ['renewal', 'renew'],  // Must be before serviceContract!
+        serviceContract: ['service contract', 'contract enquiry', 'contract quotation', 'maintenance contract', 'contract pricing', 'contract price'],
+        quotation: ['quotation', 'quote', 'pricing'],
+        contact: ['contact', 'phone', 'number', 'call', 'hotline', 'help', 'support'],
+        location: ['location', 'loc', 'where', 'workshop', 'place', 'address', 'site'],
+        lastService: ['last service', 'last time', 'previous', 'history', 'past service', 'had last', 'did last', 'done last', 'recent service', 'serviced'],
+        mileage: ['mileage', 'odo', 'odometer', 'reading', 'km', 'distance'],
+        battery: ['battery', 'batt', 'accumulator'],
+        timingBelt: ['timing belt', 'cam belt'],
+        tyre: ['tyre', 'tire', 'tyres', 'tires', 'wheel'],
+        interval: ['interval', 'freq', 'frequency', 'how often'],
+        // New repair-related intents
+        repairs: ['repair', 'repairs', 'repair history', 'recent repairs', 'what repairs', 'any repairs'],
+        nextMileage: ['next mileage', 'service mileage', 'what mileage', 'km for service']
+    };
+
+    // Smart intent checker - longer phrases get priority
+    const checkIntent = (query: string, keywords: string[]) => {
+        return keywords.some(k => query.includes(k));
+    };
+
+    // Check if query is about past/history (to override future service queries)
+    const isAskingAboutPast = (query: string) => {
+        const pastIndicators = ['last', 'previous', 'past', 'history', 'had', 'did', 'was', 'changed', 'replaced', 'done'];
+        return pastIndicators.some(p => query.includes(p));
+    };
+
     try {
+        let vehicle = null;
         let accidentWorkOrders: AccidentWorkOrder[] = [];
         let partsEntitlement: PartsEntitlementInfo | null = null;
         let customerInfo: CustomerInfo | null = null;
         let salesman: string | null = null;
-
-        if (vehicleReg && vehicle) {
+        if (vehicleReg) {
+            console.log(`Searching for vehicle: ${vehicleReg} `);
+            vehicle = await VehicleService.getVehicleDetails(vehicleReg);
+            if (!vehicle) {
+                return res.status(200).json({ message: `I couldn't find vehicle ${vehicleReg} in our system. Please verify the registration number.` });
+            }
+            // Fetch accident work orders for this vehicle
             accidentWorkOrders = await VehicleService.getAccidentWorkOrders(vehicleReg);
+            console.log(`Found ${accidentWorkOrders.length} accident work orders for ${vehicleReg}`);
 
+            // Fetch parts entitlement and consumption data if query is about parts
             const partsKeywords = ['parts consumption', 'parts entitlement', 'parts used', 'parts balance', 'how many parts', 'parts count'];
             if (partsKeywords.some(k => lowerQuery.includes(k))) {
                 partsEntitlement = await VehicleService.getPartsEntitlementAndConsumption(vehicleReg);
+                console.log(`Fetched parts entitlement for ${vehicleReg}:`, partsEntitlement ? 'found' : 'not found');
             }
 
+            // Fetch customer/company info if query is about company, customer, or owner
             const customerKeywords = ['company', 'customer', 'owner', 'who owns', 'belong to', 'registered to', 'pluspcustomer'];
             if (customerKeywords.some(k => lowerQuery.includes(k))) {
                 customerInfo = await VehicleService.getCustomerInfo(vehicleReg);
+                console.log(`Fetched customer info for ${vehicleReg}:`, customerInfo ? 'found' : 'not found');
             }
 
+            // Fetch salesman if query is about salesman/sales person
             const salesmanKeywords = ['salesman', 'sales man', 'sales person', 'salesperson', 'sales rep', 'who sold', 'sales consultant'];
             if (salesmanKeywords.some(k => lowerQuery.includes(k))) {
                 salesman = await VehicleService.getSalesman(vehicleReg);
+                console.log(`Fetched salesman for ${vehicleReg}:`, salesman || 'not found');
+            }
+
+            // ============ WARRANTY QUERY HANDLER ============
+            const warrantyKeywords = ['warranty', 'wty', 'guarantee', 'coverage', 'under warranty'];
+            if (warrantyKeywords.some(k => lowerQuery.includes(k))) {
+                const now = new Date();
+                const originalDate = vehicle.warrantyEndDate ? new Date(vehicle.warrantyEndDate) : null;
+                const extendedDate = vehicle.warrantyExtendDate ? new Date(vehicle.warrantyExtendDate) : null;
+                const formatWarrantyDate = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+
+                // Check if user is asking for warranty details (type, mileage, terms, etc.)
+                const detailKeywords = ['detail', 'type', 'mileage', 'km', 'term', 'condition', 'what is covered', 'what\'s covered', 'include', 'list'];
+                const wantsDetails = detailKeywords.some(k => lowerQuery.includes(k));
+
+                let responseMessage = '';
+
+                // Always show warranty dates
+                if (originalDate) {
+                    const isExpired = originalDate < now;
+                    const status = isExpired ? '(Expired)' : '(Active)';
+                    responseMessage = `**Warranty End Date:** ${formatWarrantyDate(originalDate)} ${status}`;
+
+                    if (extendedDate) {
+                        const extIsExpired = extendedDate < now;
+                        const extStatus = extIsExpired ? '(Expired)' : '(Active)';
+                        responseMessage += `\n**Extended Warranty End Date:** ${formatWarrantyDate(extendedDate)} ${extStatus}`;
+                    }
+                } else if (extendedDate) {
+                    const extIsExpired = extendedDate < now;
+                    const extStatus = extIsExpired ? '(Expired)' : '(Active)';
+                    responseMessage = `**Extended Warranty End Date:** ${formatWarrantyDate(extendedDate)} ${extStatus}`;
+                } else {
+                    responseMessage = `Warranty date information is not available for vehicle ${vehicle.regNo}.`;
+                }
+
+                // Only show full warranty remarks when user asks for details
+                if (wantsDetails && vehicle.internalRemarks) {
+                    responseMessage += `\n\n**Warranty Details (Internal Remarks):**\n${vehicle.internalRemarks}`;
+                }
+
+                return res.status(200).json({
+                    message: responseMessage,
+                    vehicleReg: vehicle.regNo,
+                    aiPowered: false,
+                    suggestions: wantsDetails
+                        ? ['Warranty status', 'Service package balance', 'Contact support']
+                        : ['Warranty details', 'Service package balance', 'Next service date']
+                });
+            }
+            // ============ END WARRANTY QUERY HANDLER ============
+
+            // ============ SERVICE CONTRACT QUERY HANDLER ============
+            const serviceContractKeywords = ['service contract', 'under contract', 'any contract', 'has contract', 'maintenance contract', 'service agreement'];
+            if (serviceContractKeywords.some(k => lowerQuery.includes(k))) {
+                console.log('Handling service contract query');
+
+                const contractEndDate = vehicle.contractEndDate ? new Date(vehicle.contractEndDate) : null;
+                const now = new Date();
+                let responseMessage = '';
+
+                const hasServicePackage = vehicle.servicePackageTotal > 0;
+
+                // Extract package type from serviceType (e.g., "MCP SVC - 3 MTH / 30,000KM" → "MCP")
+                const packageTypeMatch = vehicle.serviceType?.match(/^(PMP|PMS|CMP|MCP|ECVPMP|ECVPMS|ECVCMP|ECVMCP)/i);
+                const packageType = packageTypeMatch ? packageTypeMatch[1].toUpperCase() : null;
+                const packageTypeLabels: Record<string, string> = {
+                    'PMP': 'Preventive Maintenance Package',
+                    'PMS': 'Preventive Maintenance Service',
+                    'CMP': 'Comprehensive Maintenance Package',
+                    'MCP': 'Maintenance & Component Package',
+                    'ECVPMP': 'Preventive Maintenance Package',
+                    'ECVPMS': 'Preventive Maintenance Service',
+                    'ECVCMP': 'Comprehensive Maintenance Package',
+                    'ECVMCP': 'Maintenance & Component Package',
+                };
+
+                // Extract contract info from internalRemarks
+                const remarks = vehicle.internalRemarks || '';
+                // Extract factory warranty (e.g., "FACTORY WARRANTY- 5 Years Or 500,000km")
+                const factoryWarrantyMatch = remarks.match(/FACTORY WARRANTY[- ]*(\d+\s*Years?\s*(?:Or|or)\s*[\d,]+\s*km)/i);
+                const factoryWarranty = factoryWarrantyMatch ? factoryWarrantyMatch[1] : null;
+                // Extract contract period from remarks (e.g., "COMMENCE FROM 01/11/2021 TO 31/10/2028" or "06/04/2020-05/04/2023")
+                const commenceMatch = remarks.match(/COMMENCE\s+FROM\s+(\d{2}\/\d{2}\/\d{4})\s*TO\s*(\d{2}\/\d{2}\/\d{4})/i);
+                const dashDateMatch = !commenceMatch ? remarks.match(/(\d{2}\/\d{2}\/\d{4})\s*-\s*(\d{2}\/\d{2}\/\d{4})/) : null;
+                const contractPeriod = commenceMatch ? `${commenceMatch[1]} to ${commenceMatch[2]}` : dashDateMatch ? `${dashDateMatch[1]} to ${dashDateMatch[2]}` : null;
+
+                if (contractEndDate && hasServicePackage) {
+                    const isExpired = contractEndDate < now;
+                    const formattedEndDate = contractEndDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+                    if (isExpired) {
+                        responseMessage = `Your vehicle ${vehicle.regNo} had a service contract that expired on ${formattedEndDate}.`;
+                    } else {
+                        responseMessage = `Yes, your vehicle ${vehicle.regNo} is under a service contract until ${formattedEndDate}.`;
+                    }
+
+                } else if (hasServicePackage) {
+                    responseMessage = `Your vehicle ${vehicle.regNo} has a service package.`;
+
+                } else if (contractEndDate) {
+                    const isExpired = contractEndDate < now;
+                    const formattedEndDate = contractEndDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+                    responseMessage = isExpired
+                        ? `Your vehicle ${vehicle.regNo} had a contract that expired on ${formattedEndDate}.`
+                        : `Your vehicle ${vehicle.regNo} has a contract until ${formattedEndDate}.`;
+
+                } else {
+                    responseMessage = `No service contract information found for vehicle ${vehicle.regNo}. Please contact the General Hotline at 6864 0698 for more details.`;
+                }
+
+                // Add package type
+                if (packageType) {
+                    const label = packageTypeLabels[packageType] || packageType;
+                    responseMessage += `\n\nPackage Type: ${packageType} (${label})`;
+                }
+
+                // Add contract period from remarks
+                if (contractPeriod) {
+                    responseMessage += `\n\nContract Period: ${contractPeriod}`;
+                }
+
+                // Add factory warranty
+                if (factoryWarranty) {
+                    responseMessage += `\n\nFactory Warranty: ${factoryWarranty}`;
+                }
+
+                // Add service interval
+                if (vehicle.interval) {
+                    responseMessage += `\n\nService Frequency: ${vehicle.servicePackageTotal} services at every interval of ${vehicle.interval}`;
+                }
+
+                // Add service package details
+                if (hasServicePackage) {
+                    responseMessage += `\n\nServices Used: ${vehicle.servicePackageUsed} of ${vehicle.servicePackageTotal} (${vehicle.servicePackageRemaining} remaining)`;
+                }
+
+                // Add parts entitlement
+                if (vehicle.partsEntitlement != null && vehicle.partsEntitlement > 0) {
+                    responseMessage += `\n\nParts Entitlement: ${vehicle.partsConsumed?.toFixed(0) ?? 0} of ${vehicle.partsEntitlement.toFixed(0)} consumed`;
+                }
+
+                return res.status(200).json({
+                    message: responseMessage,
+                    vehicleReg: vehicle.regNo,
+                    aiPowered: false,
+                    suggestions: ['Warranty status', 'Service history', 'Contact support']
+                });
+            }
+            // ============ END SERVICE CONTRACT QUERY HANDLER ============
+        }
+
+        // ============ BOOKING (handle before AI to ensure both links always appear) ============
+        if (checkIntent(lowerQuery, intents.booking)) {
+            return res.status(200).json({
+                message: "To book a service appointment:\n\nBooking Hotline: 6864 0698\n\nOnline Booking:\n\nFUSO: https://www.goldbell.com.sg/service-booking-fuso/\n\nFIAT: https://www.goldbell.com.sg/service-booking-fiat-professional/",
+                vehicleReg: vehicle?.regNo,
+                suggestions: ['Service package', 'Warranty status', 'Workshop locations']
+            });
+        }
+
+        // ============ AI MODE ============
+        // If AI is enabled, use intelligent query handling
+        if (useAI) {
+            try {
+                console.log('Using AI mode for response generation');
+
+                // OPTIMIZATION: For simple vehicle queries with vehicle context, skip classification
+                // and go straight to AI response to avoid extra API calls
+                const simpleVehicleKeywords = ['service', 'warranty', 'mileage', 'package', 'last service', 'location', 'contact', 'booking'];
+                const isSimpleQuery = simpleVehicleKeywords.some(kw => lowerQuery.includes(kw)) && vehicle;
+
+                // Only classify complex queries that might need database lookups
+                const complexIndicators = ['cost', 'price', 'amount', 'spent', 'paid', 'total', 'all services', 'list all', 'show all', 'compare', 'how much', 'work order', 'wo#'];
+                const needsClassification = complexIndicators.some(ind => lowerQuery.includes(ind));
+
+                let classification = { type: 'standard', confidence: 0.9 };
+
+                if (needsClassification && !isSimpleQuery) {
+                    // Step 1: Classify the query type (only for complex queries)
+                    classification = await DynamicQueryService.classifyQuery(query, !!vehicle);
+                    console.log('Query classification:', classification);
+
+                    // Step 2: Handle based on classification
+                    // Dynamic queries enabled - using only GBVehicleNextService (fast table)
+                    const ENABLE_DYNAMIC_QUERIES = true;
+
+                    if (ENABLE_DYNAMIC_QUERIES && classification.type === 'dynamic_db' && classification.confidence > 0.7) {
+                        // Try dynamic database querying, but fall back to standard AI if it fails
+                        console.log('Attempting dynamic DB query mode');
+                        try {
+                            const dynamicResponse = await DynamicQueryService.processDynamicQuery(query, vehicleReg);
+                            // If dynamic query returned an error message, fall back to standard AI
+                            if (!dynamicResponse.includes('encountered an issue') && !dynamicResponse.includes("couldn't")) {
+                                return res.status(200).json({
+                                    message: dynamicResponse,
+                                    vehicleReg: vehicle?.regNo,
+                                    aiPowered: true,
+                                    suggestions: ['Service history', 'More details', 'Contact support']
+                                });
+                            }
+                            console.log('Dynamic query returned error, falling back to standard AI');
+                        } catch (dynError) {
+                            console.log('Dynamic query failed, falling back to standard AI:', dynError);
+                        }
+                    }
+
+                    // Handle off-topic queries
+                    if (classification.type === 'off_topic' && classification.confidence > 0.8) {
+                        // Politely redirect off-topic queries
+                        console.log('Off-topic query detected');
+                        return res.status(200).json({
+                            message: "I specialize in vehicle service enquiries. For that question, you might want to try a general assistant. Is there anything about your vehicle service I can help with?",
+                            vehicleReg: vehicle?.regNo,
+                            aiPowered: true,
+                            suggestions: ['Check my vehicle', 'Workshop locations', 'Contact numbers']
+                        });
+                    }
+                }
+
+                // Standard/dynamic query - use AI response with vehicle data
+                const modeContext: ModeContext = {};
+                if (partsEntitlement) modeContext.partsEntitlement = partsEntitlement;
+                if (customerInfo) modeContext.customerInfo = customerInfo;
+                if (salesman) modeContext.salesman = salesman;
+                const aiResponse = await AIService.generateResponse(query, vehicle, conversationHistory, accidentWorkOrders, 'default', modeContext);
+                const responseData = {
+                    message: aiResponse.message,
+                    vehicleReg: vehicle?.regNo,
+                    aiPowered: true,
+                    suggestions: aiResponse.suggestions
+                };
+                // Cache the AI response
+                CacheService.set(query, vehicleReg, responseData, CacheService.getTTLForQuery(query));
+                return res.status(200).json(responseData);
+            } catch (aiError: any) {
+                console.error('AI service failed, falling back to keyword matching:', aiError.message);
+                // Fall through to keyword-based matching
             }
         }
+        // ============ END AI MODE ============
 
-        if (useAI) {
-            const modeContext: ModeContext = {};
-            if (partsEntitlement) modeContext.partsEntitlement = partsEntitlement;
-            if (customerInfo) modeContext.customerInfo = customerInfo;
-            if (salesman) modeContext.salesman = salesman;
-            const aiResponse = await AIService.generateResponse(query, vehicle, conversationHistory, accidentWorkOrders, 'default', modeContext);
-            const responseData: ResponseData = {
-                message: aiResponse.message,
-                vehicleReg: vehicle?.regNo,
-                aiPowered: true,
-                suggestions: aiResponse.suggestions
+        // Helper to return response with vehicleReg for context
+        const respond = (msg: string) => {
+            const response = { message: msg, vehicleReg: vehicle ? vehicle.regNo : undefined };
+            // Cache the response before returning
+            CacheService.set(query, vehicleReg, response, CacheService.getTTLForQuery(query));
+            return res.status(200).json(response);
+        };
+
+        // Helper to format date safely
+        const formatDate = (date: Date | null | undefined) => date ? new Date(date).toLocaleDateString() : 'N/A';
+
+        // Check if query mentions a workshop location (to avoid false positive on "info on tuas")
+        const workshopNames = ['tuas', 'changi', 'pandan', 'ang mo kio', 'amk', 'woodlands'];
+        const mentionsWorkshop = workshopNames.some(w => lowerQuery.includes(w));
+
+        // Helper to get warranty dates (original + extended separately)
+        const getWarrantyDates = (vehicle: any) => {
+            const originalWarranty = vehicle.warrantyEndDate ? new Date(vehicle.warrantyEndDate) : null;
+            const extendedWarranty = vehicle.warrantyExtendDate ? new Date(vehicle.warrantyExtendDate) : null;
+            return { originalWarranty, extendedWarranty };
+        };
+
+        // 0. Full Summary / More Info (skip if asking about workshop)
+        if (checkIntent(lowerQuery, intents.summary) && !mentionsWorkshop) {
+            if (!vehicle) return respond("Please provide vehicle reg.");
+
+            const warranty = getWarrantyDates(vehicle);
+            const now = new Date();
+            let warrantyStatus = 'N/A';
+            if (warranty.originalWarranty) {
+                const isExpired = warranty.originalWarranty < now;
+                warrantyStatus = `${formatDate(warranty.originalWarranty)} ${isExpired ? '(Expired)' : '(Active)'}`;
+                if (warranty.extendedWarranty) {
+                    const extExpired = warranty.extendedWarranty < now;
+                    warrantyStatus += `\n• Extended Warranty: ${formatDate(warranty.extendedWarranty)} ${extExpired ? '(Expired)' : '(Active)'}`;
+                }
+            } else if (warranty.extendedWarranty) {
+                const extExpired = warranty.extendedWarranty < now;
+                warrantyStatus = `Extended: ${formatDate(warranty.extendedWarranty)} ${extExpired ? '(Expired)' : '(Active)'}`;
+            }
+            const batteryStatus = vehicle.batteryReplaced === 'Yes'
+                ? `Yes (${formatDate(vehicle.batteryReplacementDate)})`
+                : 'No';
+
+            const summary = `Here's what I know about vehicle ${vehicle.regNo}:
+
+SERVICE INFO:
+• Next Service: ${vehicle.serviceType || 'N/A'} on ${formatDate(vehicle.nextServiceDate)}
+• Next Service Mileage: ${vehicle.nextServiceMileage?.toLocaleString() ?? 'N/A'} km
+• Current Mileage: ${vehicle.currentMileage?.toLocaleString() ?? 'N/A'} km
+• Service Interval: ${vehicle.serviceInterval || vehicle.interval || 'Standard'}
+• Workshop: ${vehicle.location || 'Not assigned'}
+
+PACKAGE & WARRANTY:
+• Warranty: ${warrantyStatus}
+• Service Package: ${vehicle.servicePackageRemaining ?? 'N/A'} of ${vehicle.servicePackageTotal ?? 'N/A'} remaining
+
+REPAIR HISTORY:
+• Last Service: ${formatDate(vehicle.lastServiceDate)} at ${vehicle.lastMileage?.toLocaleString() ?? 'N/A'} km
+• Last Repair: ${vehicle.lastRepairDate ? formatDate(vehicle.lastRepairDate) + ' - ' + (vehicle.lastRepairDescription?.substring(0, 50) || 'N/A') : 'None recorded'}
+• Battery Replaced: ${batteryStatus}
+
+Need more details? Ask about warranty, repairs, battery, or contact info.`;
+
+            return respond(summary);
+        }
+
+        // 1. Service Due
+        if (checkIntent(lowerQuery, intents.serviceDue)) {
+            if (!vehicle) return respond("Please provide vehicle reg.");
+            return respond(`Your vehicle ${vehicle.regNo} is due for ${vehicle.serviceType || 'service'} on ${vehicle.nextServiceDate ? new Date(vehicle.nextServiceDate).toLocaleDateString() : 'N/A'}.`);
+        }
+
+        // 2. Service Type/Duration (skip if asking about past)
+        if (checkIntent(lowerQuery, intents.serviceType) && !isAskingAboutPast(lowerQuery)) {
+            if (!vehicle) return respond("Please provide vehicle reg.");
+            return respond(`The next service is ${vehicle.serviceType}. It typically takes about 4-6 hours.`);
+        }
+
+        // 2b. EARLY CHECK for specific parts (tyre, battery, belt) - check BEFORE generic past service
+        const specificParts = ['tyre', 'tire', 'battery', 'belt', 'oil', 'brake', 'filter'];
+        const asksAboutSpecificPart = specificParts.some(p => lowerQuery.includes(p));
+
+        if (isAskingAboutPast(lowerQuery) && asksAboutSpecificPart) {
+            if (!vehicle) return respond("Please provide vehicle reg.");
+            // Determine which part they're asking about
+            let partName = 'Part';
+            if (lowerQuery.includes('tyre') || lowerQuery.includes('tire')) partName = 'Tyre';
+            else if (lowerQuery.includes('battery')) partName = 'Battery';
+            else if (lowerQuery.includes('belt')) partName = 'Timing Belt';
+            else if (lowerQuery.includes('oil')) partName = 'Oil';
+            else if (lowerQuery.includes('brake')) partName = 'Brake';
+            else if (lowerQuery.includes('filter')) partName = 'Filter';
+
+            const history = await VehicleService.getPartHistory(vehicle.regNo, partName);
+            return respond(history || `No history found for '${partName}' replacement for vehicle ${vehicle.regNo}. For parts enquiries, contact Parts Department: Clorens 6864 0939 or Lawrence 6864 0910.`);
+        }
+
+        // 2c. EARLY CHECK - If asking about past service/what was done/changed (generic)
+        if (isAskingAboutPast(lowerQuery) && (lowerQuery.includes('service') || lowerQuery.includes('servic'))) {
+            if (!vehicle) return respond("Please provide vehicle reg.");
+            if (!vehicle.lastServiceDate) {
+                return respond(`No service history found for your vehicle ${vehicle.regNo}.`);
+            }
+            return respond(`Your last service was completed on ${formatDate(vehicle.lastServiceDate)} at ${vehicle.lastMileage ?? 'N/A'} km. Repair work: ${vehicle.lastRepairJob || 'No additional repairs'}.`);
+        }
+
+        // 3 & 4. Warranty
+        if (checkIntent(lowerQuery, intents.warranty)) {
+            if (!vehicle) return respond("Please provide vehicle reg.");
+            const warranty = getWarrantyDates(vehicle);
+            if (!warranty.originalWarranty && !warranty.extendedWarranty) {
+                return respond(`Warranty information is not available for your vehicle ${vehicle.regNo}. Please contact the General Hotline at 6864 0698.`);
+            }
+            const now = new Date();
+            let warrantyResponse = '';
+
+            if (warranty.originalWarranty) {
+                const isExpired = warranty.originalWarranty < now;
+                const status = isExpired ? '(Expired)' : '(Active)';
+                warrantyResponse = `**Warranty End Date:** ${formatDate(warranty.originalWarranty)} ${status}`;
+            }
+            if (warranty.extendedWarranty) {
+                const extExpired = warranty.extendedWarranty < now;
+                const extStatus = extExpired ? '(Expired)' : '(Active)';
+                warrantyResponse += `${warrantyResponse ? '\n' : ''}**Extended Warranty End Date:** ${formatDate(warranty.extendedWarranty)} ${extStatus}`;
+            }
+
+            if (vehicle.vehSpecAndComm) {
+                warrantyResponse += `\n\nWarranty Details:\n${vehicle.vehSpecAndComm}`;
+            }
+
+            return respond(warrantyResponse);
+        }
+
+        // 5 & 7. Service Package
+        if (checkIntent(lowerQuery, intents.package)) {
+            if (!vehicle) return respond("Please provide vehicle reg.");
+            return respond(`Your service package includes ${vehicle.servicePackageTotal} services. You have completed ${vehicle.servicePackageUsed} services and have ${vehicle.servicePackageRemaining} services remaining.`);
+        }
+
+        // Booking / Appointment
+        if (checkIntent(lowerQuery, intents.booking)) {
+            return respond("To book a service appointment:\n• Booking Hotline: 6864 0698\n\nOnline Booking:\n• FUSO: https://www.goldbell.com.sg/service-booking-fuso/\n• FIAT: https://www.goldbell.com.sg/service-booking-fiat-professional/");
+        }
+
+        // Sales Enquiries (but not "salesman" or "salesperson" queries - those go to AI)
+        const isSalesmanQuery = /salesm|sales\s*(person|rep|consultant)/i.test(lowerQuery);
+        if (checkIntent(lowerQuery, intents.sales) && !isSalesmanQuery) {
+            if (lowerQuery.includes('foton')) {
+                return respond("For FOTON Sales enquiries, please call 9117 0007.");
+            }
+            return respond("For FUSO/FIAT/IVECO Sales enquiries, please call 9111 0007.\nFor FOTON Sales, please call 9117 0007.");
+        }
+
+        // Breakdown Assistance
+        if (checkIntent(lowerQuery, intents.breakdown)) {
+            return respond("For urgent breakdown assistance, please call 9128 5667. This line is for priority assistance.");
+        }
+
+        // Accident / Motor Claims
+        if (checkIntent(lowerQuery, intents.accident)) {
+            return respond("For motor claims and accident repairs, please call 9755 7336.");
+        }
+
+        // Parts Department
+        if (checkIntent(lowerQuery, intents.partsEnquiry)) {
+            return respond("Parts Department:\n• Clorens: 6864 0939\n• Lawrence: 6864 0910");
+        }
+
+        // Service Contract Renewal (MUST be before serviceContract!)
+        if (checkIntent(lowerQuery, intents.renewal)) {
+            return respond("For service contract renewal, please contact Nancy Lim (SSE) at 6864 0691.");
+        }
+
+        // Service Contract (enquiry, quotation, maintenance, pricing)
+        if (checkIntent(lowerQuery, intents.serviceContract)) {
+            return respond("For service contract enquiries, quotations, or pricing:\n• Sunny Tan: 9787 8831\n• Kingsly Tay: 8498 8966\n• Joshua Cheong: 9797 5787");
+        }
+
+        // Service Package Quotation - with location-specific contacts
+        if (checkIntent(lowerQuery, intents.quotation)) {
+            return respond(`To get a service package quotation, you can contact:
+
+• General Hotline: 6864 0698 (Call Centre)
+
+Location-Specific Contacts:
+• Tuas Branch: Kristy - 6864 0686
+• Changi Branch: Justin Yin Seng Wen - 6592 8870`);
+        }
+
+        // General Contact
+        if (checkIntent(lowerQuery, intents.contact)) {
+            return respond("General Hotline: 6864 0698\n\nFor specific enquiries:\n• Breakdown: 9128 5667\n• Sales: 9111 0007\n• Motor Claims: 9755 7336\n• Parts: 6864 0939");
+        }
+
+        // 8. Location / Workshop - check both intent keywords AND direct workshop name mentions
+        if (checkIntent(lowerQuery, intents.location) || mentionsWorkshop) {
+            // Workshop addresses
+            const workshops: Record<string, string> = {
+                'tuas': 'Tuas: 8 Tuas Avenue 18, S638892 (Tel: 9755 7336)',
+                'changi': 'Changi: 48 Changi South Street 1, S486130 (Tel: 9755 7336)',
+                'pandan': 'Pandan: Block K, Pandan Loop Ind. Estate, #01-12, S128219 (Tel: 8525 7679)',
+                'ang mo kio': 'Ang Mo Kio: Block 5035 Ang Mo Kio Industrial Park 2, #01-363, S569538 (Tel: 9739 6433)',
+                'amk': 'Ang Mo Kio: Block 5035 Ang Mo Kio Industrial Park 2, #01-363, S569538 (Tel: 9739 6433)',
+                'woodlands': 'Woodlands: 39 Woodlands Close #01-28 Mega @ Woodlands, S737856 (Tel: 9739 6433)'
             };
-            CacheService.set(query, vehicleReg, responseData, CacheService.getTTLForQuery(query));
-            return res.status(200).json(responseData);
+
+            // Check if asking about specific workshop
+            for (const [key, address] of Object.entries(workshops)) {
+                if (lowerQuery.includes(key)) {
+                    return respond(address);
+                }
+            }
+
+            // If vehicle context exists, show their assigned workshop
+            if (vehicle && vehicle.location) {
+                const loc = vehicle.location.toLowerCase();
+                const address = workshops[loc] || `${vehicle.location} workshop`;
+                return respond(`Your vehicle usually goes to our ${address}.`);
+            }
+
+            // Show all workshops
+            return respond("Our Workshop Locations:\n• Tuas: 8 Tuas Avenue 18, S638892 (Tel: 9755 7336)\n• Changi: 48 Changi South Street 1, S486130 (Tel: 9755 7336)\n• Pandan: Block K, Pandan Loop Ind. Estate, #01-12, S128219 (Tel: 8525 7679)\n• Ang Mo Kio: Block 5035 AMK Industrial Park 2, #01-363, S569538 (Tel: 9739 6433)\n• Woodlands: 39 Woodlands Close #01-28, S737856 (Tel: 9739 6433)");
         }
 
-        // Final fallback (no AI)
-        if (vehicle) {
-            return respondDirect(`I couldn't understand that query for vehicle ${vehicle.regNo}. Try asking about:\n• Next service date\n• Warranty status\n• Service package balance\n• Current mileage\n• Last service history\n\nOr type "escalate" to speak with our team.`, vehicle.regNo);
+        // 9 & 10. Last Service
+        if (checkIntent(lowerQuery, intents.lastService)) {
+            if (!vehicle) return respond("Please provide vehicle reg.");
+            if (!vehicle.lastServiceDate) {
+                return respond(`No service history found for your vehicle ${vehicle.regNo}.`);
+            }
+            return respond(`Your last service was completed on ${formatDate(vehicle.lastServiceDate)} at ${vehicle.lastMileage ?? 'N/A'} km. Repair work: ${vehicle.lastRepairJob || 'No additional repairs'}.`);
         }
-        return respondDirect("I'm not sure how to help with that. Here's what I can assist with:\n• Vehicle service info (provide registration number)\n• Workshop locations\n• Booking appointments\n• Sales & parts enquiries\n• Breakdown assistance\n\nOr type \"live agent\" to speak with someone.");
+
+        // New Intent: Current Mileage
+        if (checkIntent(lowerQuery, intents.mileage)) {
+            if (!vehicle) return respond("Please provide vehicle reg.");
+            return respond(vehicle.currentMileage != null
+                ? `The current mileage for your vehicle ${vehicle.regNo} is ${vehicle.currentMileage} km.`
+                : `Mileage information is not available for your vehicle ${vehicle.regNo}.`);
+        }
+
+        // 11. Battery
+        if (checkIntent(lowerQuery, intents.battery)) {
+            if (!vehicle) return respond("Please provide vehicle reg.");
+            const history = await VehicleService.getPartHistory(vehicle.regNo, 'Battery');
+            return respond(history || `No history found for 'Battery' replacement for vehicle ${vehicle.regNo}.`);
+        }
+
+        // 12. Timing Belt
+        if (checkIntent(lowerQuery, intents.timingBelt)) {
+            if (!vehicle) return respond("Please provide vehicle reg.");
+            const history = await VehicleService.getPartHistory(vehicle.regNo, 'Timing Belt');
+            return respond(history || `No history found for 'Timing Belt' replacement for vehicle ${vehicle.regNo}.`);
+        }
+
+        // 13. Tyre / Tire
+        if (checkIntent(lowerQuery, intents.tyre)) {
+            if (!vehicle) return respond("Please provide vehicle reg.");
+            const history = await VehicleService.getPartHistory(vehicle.regNo, 'Tyre');
+            return respond(history || `No history found for 'Tyre' replacement for vehicle ${vehicle.regNo}. For tyre enquiries, contact Parts Department: Clorens 6864 0939 or Lawrence 6864 0910.`);
+        }
+
+        // 15. Interval
+        if (checkIntent(lowerQuery, intents.interval)) {
+            if (!vehicle) return respond("Please provide vehicle reg.");
+            return respond(`The service interval for your vehicle is ${vehicle.serviceInterval || vehicle.interval || 'standard'}.`);
+        }
+
+        // 16. Repairs / Repair History
+        if (checkIntent(lowerQuery, intents.repairs)) {
+            if (!vehicle) return respond("Please provide vehicle reg.");
+            if (vehicle.recentRepairs) {
+                const repairs = vehicle.recentRepairs.split(' | ').map((r: string) => `• ${r}`).join('\n');
+                return respond(`Recent repairs for vehicle ${vehicle.regNo}:\n\n${repairs}`);
+            } else if (vehicle.lastRepairDate) {
+                return respond(`Last repair for vehicle ${vehicle.regNo}:\n• Date: ${formatDate(vehicle.lastRepairDate)}\n• Details: ${vehicle.lastRepairDescription || 'N/A'}`);
+            }
+            return respond(`No repair history found for vehicle ${vehicle.regNo}.`);
+        }
+
+        // 17. Next Service Mileage
+        if (checkIntent(lowerQuery, intents.nextMileage)) {
+            if (!vehicle) return respond("Please provide vehicle reg.");
+            if (vehicle.nextServiceMileage) {
+                return respond(`Your vehicle ${vehicle.regNo} is due for service at ${vehicle.nextServiceMileage.toLocaleString()} km.\nCurrent mileage: ${vehicle.currentMileage?.toLocaleString() ?? 'N/A'} km`);
+            }
+            return respond(`Next service mileage information is not available for vehicle ${vehicle.regNo}.`);
+        }
+
+        // Improved fallback with helpful options
+        if (vehicle) {
+            return respond(`I couldn't understand that query for vehicle ${vehicle.regNo}. Try asking about:\n• Next service date\n• Warranty status\n• Service package balance\n• Current mileage\n• Last service history\n\nOr type "escalate" to speak with our team.`);
+        }
+        return respond("I'm not sure how to help with that. Here's what I can assist with:\n• Vehicle service info (provide registration number)\n• Workshop locations\n• Booking appointments\n• Sales & parts enquiries\n• Breakdown assistance\n\nOr type \"live agent\" to speak with someone.");
 
     } catch (error: any) {
         console.error('Chat API Error:', error);
@@ -848,4 +1089,3 @@ Would you like details on any specific vehicle?`;
         });
     }
 }
-

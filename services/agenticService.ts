@@ -357,7 +357,7 @@ const toolExecutors: Record<string, ToolExecutor> = {
 const MODE_TOOLS: Record<Mode, string[]> = {
     default: [
         'getVehicleDetails', 'getSalesman', 'getDriverName', 'getPartHistory',
-        'getServiceHistory', 'getServicingAnalysis', 'getAccidentWorkOrders', 'getCustomerInfo',
+        'getServiceHistory', 'getServicingAnalysis', 'getServicingCompliance', 'getAccidentWorkOrders', 'getCustomerInfo',
         'getPartsEntitlement',
     ],
     cse: [
@@ -389,6 +389,7 @@ const BASE_PROMPT = `You are a Vehicle Service Assistant for Goldbell Customer S
 
 RULES:
 - Use the provided tools to fetch data. NEVER guess or make up numbers, dates, or statuses.
+- When the user asks about overdue, due, mileage comparison, or time interval comparison, you MUST call getServicingCompliance (if available) or getServicingAnalysis to get actual overdue days and km figures. Then compare: Next Service Date vs Current Date (overdue by X days), Next Service Mileage vs Current Mileage (overdue by X km). Show both comparisons clearly.
 - If a tool returns an error, relay it politely and suggest the user contact the relevant hotline.
 - If the user hasn't provided a vehicle registration number and the question requires one, ask for it.
 - Keep responses concise and conversational. Use plain text only (NO markdown: no **, *, #, or - bullets).

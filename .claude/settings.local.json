@@ -90,7 +90,8 @@
       "Bash(gh auth:*)",
       "Bash(gh repo:*)",
       "Bash(gh auth setup-git 2>&1 && git fetch origin 2>&1)",
-      "mcp__filesystem__list_directory"
+      "mcp__filesystem__list_directory",
+      "Bash(cd \"/Users/eliyazar/Documents/MX Project/GBChatbot/GBECustomerServiceBOT\" && cp /tmp/chat_original.ts pages/api/chat.ts)"
     ],
     "deny": [],
     "ask": []
