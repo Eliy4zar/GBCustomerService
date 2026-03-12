@@ -547,18 +547,20 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
             }
 
             // ============ WARRANTY QUERY HANDLER ============
-            // Handle warranty queries directly using GB_VEHSPECANDCOMM data
             const warrantyKeywords = ['warranty', 'wty', 'guarantee', 'coverage', 'under warranty'];
             if (warrantyKeywords.some(k => lowerQuery.includes(k))) {
-                console.log('Handling warranty query with GB_VEHSPECANDCOMM data');
-
                 const now = new Date();
                 const originalDate = vehicle.warrantyEndDate ? new Date(vehicle.warrantyEndDate) : null;
                 const extendedDate = vehicle.warrantyExtendDate ? new Date(vehicle.warrantyExtendDate) : null;
-                const formatWarrantyDate = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+                const formatWarrantyDate = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+
+                // Check if user is asking for warranty details (type, mileage, terms, etc.)
+                const detailKeywords = ['detail', 'type', 'mileage', 'km', 'term', 'condition', 'what is covered', 'what\'s covered', 'include', 'list'];
+                const wantsDetails = detailKeywords.some(k => lowerQuery.includes(k));
 
                 let responseMessage = '';
 
+                // Always show warranty dates
                 if (originalDate) {
                     const isExpired = originalDate < now;
                     const status = isExpired ? '(Expired)' : '(Active)';
@@ -577,15 +579,18 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
                     responseMessage = `Warranty date information is not available for vehicle ${vehicle.regNo}.`;
                 }
 
-                if (vehicle.vehSpecAndComm) {
-                    responseMessage += `\n\n**Warranty Terms & Conditions:**\n${vehicle.vehSpecAndComm}`;
+                // Only show full warranty remarks when user asks for details
+                if (wantsDetails && vehicle.internalRemarks) {
+                    responseMessage += `\n\n**Warranty Details (Internal Remarks):**\n${vehicle.internalRemarks}`;
                 }
 
                 return res.status(200).json({
                     message: responseMessage,
                     vehicleReg: vehicle.regNo,
                     aiPowered: false,
-                    suggestions: ['Service package balance', 'Next service date', 'Contact support']
+                    suggestions: wantsDetails
+                        ? ['Warranty status', 'Service package balance', 'Contact support']
+                        : ['Warranty details', 'Service package balance', 'Next service date']
                 });
             }
             // ============ END WARRANTY QUERY HANDLER ============

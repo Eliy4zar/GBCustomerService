@@ -98,6 +98,7 @@
   "enableAllProjectMcpServers": true,
   "enabledMcpjsonServers": [
     "mssql_prod",
+    "mssql_staging",
     "filesystem"
   ]
 }

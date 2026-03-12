@@ -796,30 +796,25 @@ Use this information to help the SSE identify renewal opportunities and provide 
                 return d.toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' });
             };
 
-            // Determine effective warranty date (use extended warranty if later than original)
+            // Show both original and extended warranty dates separately
             const originalWarranty = vehicleData.warrantyEndDate ? new Date(vehicleData.warrantyEndDate) : null;
             const extendedWarranty = vehicleData.warrantyExtendDate ? new Date(vehicleData.warrantyExtendDate) : null;
+            const now = new Date();
 
-            let effectiveWarrantyDate: Date | null = null;
-            let isExtendedWarranty = false;
-
-            if (extendedWarranty && originalWarranty) {
-                effectiveWarrantyDate = extendedWarranty > originalWarranty ? extendedWarranty : originalWarranty;
-                isExtendedWarranty = extendedWarranty > originalWarranty;
-            } else {
-                effectiveWarrantyDate = extendedWarranty || originalWarranty;
-                isExtendedWarranty = !!extendedWarranty && !originalWarranty;
+            let warrantyStatus = 'Not available';
+            if (originalWarranty && extendedWarranty) {
+                const origExpired = originalWarranty < now;
+                const extExpired = extendedWarranty < now;
+                warrantyStatus = `Original Warranty: ${formatDate(originalWarranty)} ${origExpired ? '(Expired)' : '(Active)'}\n• Extended Warranty: ${formatDate(extendedWarranty)} ${extExpired ? '(Expired)' : '(Active)'}`;
+            } else if (originalWarranty) {
+                const origExpired = originalWarranty < now;
+                warrantyStatus = `Warranty: ${formatDate(originalWarranty)} ${origExpired ? '(Expired)' : '(Active)'}`;
+            } else if (extendedWarranty) {
+                const extExpired = extendedWarranty < now;
+                warrantyStatus = `Extended Warranty: ${formatDate(extendedWarranty)} ${extExpired ? '(Expired)' : '(Active)'}`;
             }
 
-            // Check if warranty is expired
-            const warrantyExpired = effectiveWarrantyDate && effectiveWarrantyDate < new Date();
-            const warrantyType = isExtendedWarranty ? 'Extended Warranty' : 'Warranty';
-            const warrantyStatus = effectiveWarrantyDate
-                ? (warrantyExpired ? `EXPIRED on ${formatDate(effectiveWarrantyDate)}` : `${warrantyType} valid until ${formatDate(effectiveWarrantyDate)}`)
-                : 'Not available';
-
             // Fix stale NextServiceDate: if it's before LastServiceDate, recalculate
-            const now = new Date();
             let effectiveNextSvcDate = vehicleData.nextServiceDate ? new Date(vehicleData.nextServiceDate) : null;
             let effectiveNextSvcMileage = vehicleData.nextServiceMileage;
             const lastSvcDate = vehicleData.lastServiceDate ? new Date(vehicleData.lastServiceDate) : null;
