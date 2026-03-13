@@ -91,7 +91,11 @@
       "Bash(gh repo:*)",
       "Bash(gh auth setup-git 2>&1 && git fetch origin 2>&1)",
       "mcp__filesystem__list_directory",
-      "Bash(cd \"/Users/eliyazar/Documents/MX Project/GBChatbot/GBECustomerServiceBOT\" && cp /tmp/chat_original.ts pages/api/chat.ts)"
+      "Bash(cd \"/Users/eliyazar/Documents/MX Project/GBChatbot/GBECustomerServiceBOT\" && cp /tmp/chat_original.ts pages/api/chat.ts)",
+      "WebFetch(domain:www.goldbell.com.sg)",
+      "WebFetch(domain:whatthelogo.com)",
+      "Bash(open http://localhost:3001)",
+      "Bash(cd \"/Users/eliyazar/Documents/MX Project/GBChatbot/GBECustomerServiceBOT\" && npm install formidable @types/formidable pdf-parse 2>&1)"
     ],
     "deny": [],
     "ask": []

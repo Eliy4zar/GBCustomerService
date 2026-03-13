@@ -38,16 +38,27 @@ export default async function handler(
         return res.status(405).json({ message: 'Method not allowed' });
     }
 
-    const { query, regNo, customerCode: inputCustomerCode, history } = req.body;
+    const { query: rawQuery, regNo, customerCode: inputCustomerCode, history, attachedFile } = req.body;
     const conversationHistory: ConversationMessage[] = history || [];
     console.log('=== Chat API Request ===');
-    console.log('Query:', query);
+    console.log('Query:', rawQuery);
     console.log('RegNo from context:', regNo);
     console.log('CustomerCode from context:', inputCustomerCode);
     console.log('Conversation history length:', conversationHistory.length);
+    if (attachedFile) console.log('Attached file:', attachedFile.filename, attachedFile.type);
 
-    if (!query) {
+    if (!rawQuery) {
         return res.status(400).json({ message: 'Query is required' });
+    }
+
+    // Augment query with file context if an attachment was included
+    let query = rawQuery;
+    if (attachedFile) {
+        if (attachedFile.hasImage && attachedFile.extractedText) {
+            query = `[User attached an image. Image analysis: ${attachedFile.extractedText}]\n\nUser message: ${rawQuery}`;
+        } else if (attachedFile.extractedText) {
+            query = `[User attached a ${attachedFile.type} file "${attachedFile.filename}". Extracted content:\n${attachedFile.extractedText}]\n\nUser message: ${rawQuery}`;
+        }
     }
 
     // CACHE: Check if we have a cached response for this query

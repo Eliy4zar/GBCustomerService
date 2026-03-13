@@ -1,12 +1,22 @@
 import { useState, useRef, useEffect } from 'react';
 import Head from 'next/head';
-import { Send, User, Bot, Car, Sparkles } from 'lucide-react';
+import { Send, User, Bot, Sparkles, Paperclip, FileText, X } from 'lucide-react';
 import styles from '../styles/Chat.module.css';
+
+interface AttachedFile {
+    id: string;
+    filename: string;
+    url: string;
+    type: string;
+    extractedText: string | null;
+    hasImage: boolean;
+}
 
 interface Message {
     sender: 'user' | 'bot';
     text: string;
     suggestions?: string[];
+    attachment?: { filename: string; type: string; url: string };
 }
 
 interface ConversationMessage {
@@ -21,7 +31,7 @@ function renderMessageText(text: string) {
     return parts.map((part, i) => {
         if (/^https?:\/\//.test(part)) {
             return (
-                <a key={i} href={part} target="_blank" rel="noopener noreferrer" style={{ color: '#2563eb', textDecoration: 'underline', wordBreak: 'break-all' }}>
+                <a key={i} href={part} target="_blank" rel="noopener noreferrer" style={{ color: '#1A1A1A', textDecoration: 'underline', wordBreak: 'break-all' }}>
                     {part}
                 </a>
             );
@@ -29,7 +39,7 @@ function renderMessageText(text: string) {
         if (/^\d{4}\s\d{4}$/.test(part)) {
             const tel = part.replace(/\s/g, '');
             return (
-                <a key={i} href={`tel:+65${tel}`} style={{ color: '#2563eb', textDecoration: 'underline' }}>
+                <a key={i} href={`tel:+65${tel}`} style={{ color: '#1A1A1A', textDecoration: 'underline' }}>
                     {part}
                 </a>
             );
@@ -50,6 +60,9 @@ export default function Home() {
     const [isLoading, setIsLoading] = useState(false);
     const [currentVehicleReg, setCurrentVehicleReg] = useState<string | null>(null);
     const [customerCode, setCustomerCode] = useState<string | null>(null);
+    const [attachedFile, setAttachedFile] = useState<AttachedFile | null>(null);
+    const [isUploading, setIsUploading] = useState(false);
+    const fileInputRef = useRef<HTMLInputElement>(null);
 
     // Use refs for immediate access (React state updates are async)
     const vehicleRegRef = useRef<string | null>(null);
@@ -65,13 +78,42 @@ export default function Home() {
         scrollToBottom();
     }, [messages]);
 
+    const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        e.target.value = ''; // reset input
+
+        setIsUploading(true);
+        try {
+            const formData = new FormData();
+            formData.append('file', file);
+            const res = await fetch('/api/upload', { method: 'POST', body: formData });
+            const data = await res.json();
+            if (!res.ok) {
+                setMessages(prev => [...prev, { text: `File upload failed: ${data.error}`, sender: 'bot' }]);
+                return;
+            }
+            setAttachedFile(data.file);
+        } catch {
+            setMessages(prev => [...prev, { text: 'File upload failed. Please try again.', sender: 'bot' }]);
+        } finally {
+            setIsUploading(false);
+        }
+    };
+
     const sendMessage = async (messageText?: string) => {
         const textToSend = messageText || input;
         if (!textToSend.trim()) return;
 
         const userMessageContent = textToSend.trim();
+        const currentFile = attachedFile;
         setInput('');
-        setMessages(prev => [...prev, { text: userMessageContent, sender: 'user' }]);
+        setAttachedFile(null);
+        setMessages(prev => [...prev, {
+            text: userMessageContent,
+            sender: 'user',
+            attachment: currentFile ? { filename: currentFile.filename, type: currentFile.type, url: currentFile.url } : undefined,
+        }]);
         setIsLoading(true);
 
         // Add user message to conversation history
@@ -95,7 +137,8 @@ export default function Home() {
                     query: userMessageContent,
                     regNo: regNoToSend,
                     customerCode: customerCodeToSend,
-                    history: conversationHistoryRef.current.slice(-10) // Last 10 messages for context
+                    history: conversationHistoryRef.current.slice(-10),
+                    ...(currentFile && { attachedFile: currentFile }),
                 }),
             });
             const data = await res.json();
@@ -162,9 +205,7 @@ export default function Home() {
             <div className={styles.chatWindow}>
                 {/* Header */}
                 <div className={styles.header}>
-                    <div className={styles.headerIcon}>
-                        <Car size={24} />
-                    </div>
+                    <img src="/goldbell-logo.png" alt="Goldbell" className={styles.headerLogo} />
                     <div className={styles.title}>
                         <h1>Service Assistant</h1>
                         <p>
@@ -186,6 +227,11 @@ export default function Home() {
                                 <div className={styles.messageContent}>
                                     <div className={styles.text}>
                                         {renderMessageText(msg.text)}
+                                        {msg.attachment && (
+                                            <div className={styles.attachmentBadge}>
+                                                <Paperclip size={10} /> {msg.attachment.filename}
+                                            </div>
+                                        )}
                                     </div>
                                     {/* Suggestion chips */}
                                     {msg.sender === 'bot' && msg.suggestions && msg.suggestions.length > 0 && idx === messages.length - 1 && (
@@ -224,20 +270,52 @@ export default function Home() {
 
                 {/* Input Area */}
                 <form onSubmit={handleFormSubmit} className={styles.inputArea}>
-                    <input
-                        type="text"
-                        value={input}
-                        onChange={(e) => setInput(e.target.value)}
-                        placeholder="Ask about your vehicle service..."
-                        className={styles.inputField}
-                    />
-                    <button
-                        type="submit"
-                        disabled={isLoading}
-                        className={styles.sendBtn}
-                    >
-                        <Send size={20} />
-                    </button>
+                    {attachedFile && (
+                        <div className={styles.filePreview}>
+                            {attachedFile.hasImage ? (
+                                <img src={attachedFile.url} alt="" className={styles.previewThumb} />
+                            ) : (
+                                <span className={styles.fileIcon}><FileText size={20} /></span>
+                            )}
+                            <span className={styles.fileName}>{attachedFile.filename}</span>
+                            <button type="button" className={styles.removeFile} onClick={() => setAttachedFile(null)}>
+                                <X size={14} />
+                            </button>
+                        </div>
+                    )}
+                    <div className={styles.inputRow}>
+                        <input
+                            type="file"
+                            ref={fileInputRef}
+                            onChange={handleFileUpload}
+                            accept="image/jpeg,image/png,image/webp,application/pdf,.xlsx,.xls,.csv"
+                            style={{ display: 'none' }}
+                        />
+                        <button
+                            type="button"
+                            className={styles.attachBtn}
+                            onClick={() => fileInputRef.current?.click()}
+                            disabled={isUploading || isLoading}
+                            title="Attach file"
+                        >
+                            <Paperclip size={18} />
+                        </button>
+                        <input
+                            type="text"
+                            value={input}
+                            onChange={(e) => setInput(e.target.value)}
+                            placeholder={isUploading ? 'Uploading file...' : 'Ask about your vehicle service...'}
+                            className={styles.inputField}
+                            disabled={isUploading}
+                        />
+                        <button
+                            type="submit"
+                            disabled={isLoading || isUploading}
+                            className={styles.sendBtn}
+                        >
+                            <Send size={20} />
+                        </button>
+                    </div>
                 </form>
             </div>
         </div>

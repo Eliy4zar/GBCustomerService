@@ -22,9 +22,9 @@
 }
 
 .header {
-  background-color: #2563eb;
+  background-color: #1A1A1A;
   padding: 1rem;
-  color: white;
+  color: #FCB900;
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -39,14 +39,20 @@
   justify-content: center;
 }
 
+.headerLogo {
+  height: 36px;
+  margin-right: 0.25rem;
+}
+
 .title h1 {
   font-size: 1.25rem;
   font-weight: 700;
   margin: 0;
+  color: #FCB900;
 }
 
 .title p {
-  color: #dbeafe;
+  color: #D4A017;
   font-size: 0.875rem;
   margin: 0;
 }
@@ -93,8 +99,8 @@
 }
 
 .avatar.user {
-  background-color: #2563eb;
-  color: white;
+  background-color: #1A1A1A;
+  color: #FCB900;
 }
 
 .avatar.bot {
@@ -112,8 +118,8 @@
 }
 
 .messageRow.user .text {
-  background-color: #2563eb;
-  color: white;
+  background-color: #1A1A1A;
+  color: #fff;
   border-top-right-radius: 0;
 }
 
@@ -124,13 +130,13 @@
 }
 
 .messageRow.bot .text a {
-  color: #2563eb;
+  color: #FCB900;
   text-decoration: underline;
   word-break: break-all;
 }
 
 .messageRow.bot .text a:hover {
-  color: #1d4ed8;
+  color: #E0A500;
 }
 
 .inputArea {
@@ -138,7 +144,96 @@
   border-top: 1px solid #e5e7eb;
   background-color: #f9fafb;
   display: flex;
+  flex-direction: column;
   gap: 0.5rem;
+}
+
+.inputRow {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.attachBtn {
+  background: none;
+  border: 1px solid #d1d5db;
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+  cursor: pointer;
+  color: #6b7280;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+.attachBtn:hover {
+  border-color: #FCB900;
+  color: #1A1A1A;
+  background-color: #FFF9E6;
+}
+
+.attachBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.filePreview {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: #FFF9E6;
+  border: 1px solid #FCB900;
+  border-radius: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.previewThumb {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+.fileIcon {
+  font-size: 1.25rem;
+}
+
+.fileName {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #1A1A1A;
+}
+
+.removeFile {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #9ca3af;
+  font-size: 1.1rem;
+  padding: 0 0.25rem;
+  line-height: 1;
+  transition: color 0.15s;
+}
+
+.removeFile:hover {
+  color: #ef4444;
+}
+
+.attachmentBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem 0.5rem;
+  background: rgba(252, 185, 0, 0.2);
+  border-radius: 4px;
+  font-size: 0.7rem;
+  margin-top: 0.25rem;
+  color: inherit;
 }
 
 .inputField {
@@ -151,13 +246,13 @@
 
 .inputField:focus {
   outline: none;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+  border-color: #FCB900;
+  box-shadow: 0 0 0 2px rgba(252, 185, 0, 0.25);
 }
 
 .sendBtn {
-  background-color: #2563eb;
-  color: white;
+  background-color: #1A1A1A;
+  color: #FCB900;
   padding: 0.75rem;
   border-radius: 0.75rem;
   border: none;
@@ -169,7 +264,7 @@
 }
 
 .sendBtn:hover {
-  background-color: #1d4ed8;
+  background-color: #E0A500;
 }
 
 .sendBtn:disabled {
@@ -210,17 +305,17 @@
   gap: 0.25rem;
   padding: 0.375rem 0.75rem;
   background-color: white;
-  border: 1px solid #2563eb;
+  border: 1px solid #1A1A1A;
   border-radius: 9999px;
   font-size: 0.8rem;
-  color: #2563eb;
+  color: #1A1A1A;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .suggestionChip:hover {
-  background-color: #2563eb;
-  color: white;
+  background-color: #1A1A1A;
+  color: #FCB900;
 }
 
 .suggestionChip:disabled {
