@@ -179,8 +179,16 @@ export default async function handler(
     }
 
     // ============ AGENTIC MODE ============
+    // Skip agentic for narrow intents that need precise formatting
+    const preciseIntentPhrases = [
+        'workshop location', 'which workshop', 'where does my vehicle go', 'usually go to',
+        'last service', 'last servicing', 'when was the last',
+        'service interval', 'how often'
+    ];
+    const isSimpleIntent = preciseIntentPhrases.some(k => lowerQuery.includes(k));
+
     // When USE_AGENTIC is true, let the AI decide what tools to call
-    if (USE_AGENTIC && useAI) {
+    if (USE_AGENTIC && useAI && !isSimpleIntent) {
         try {
             const mode = isCSEQuery ? 'cse' : isSSEQuery ? 'sse' : 'default';
             const targetVehicle = vehicleReg || regNo || undefined;
@@ -594,7 +602,7 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
                     const extStatus = extIsExpired ? '(Expired)' : '(Active)';
                     responseMessage = `**Extended Warranty End Date:** ${formatWarrantyDate(extendedDate)} ${extStatus}`;
                 } else {
-                    responseMessage = `Warranty date information is not available for vehicle ${vehicle.regNo}.`;
+                    responseMessage = `Your vehicle ${vehicle.regNo} does not have a warranty on record. Please contact the General Hotline at 6864 0698 for more information.`;
                 }
 
                 // Only show full warranty remarks when user asks for details
@@ -720,6 +728,54 @@ What would you like to know? You can ask about warranty, mileage, repairs, batte
                 vehicleReg: vehicle?.regNo,
                 suggestions: ['Service package', 'Warranty status', 'Workshop locations']
             });
+        }
+
+        // ============ PRE-AI INTENT OVERRIDES ============
+        // Handle intents that require specific formatting (vehicle reg, hotline, etc.)
+        // before the AI block, which may generate responses without these details.
+        const preAiWorkshopNames = ['tuas', 'changi', 'pandan', 'ang mo kio', 'amk', 'woodlands'];
+        const earlyMentionsWorkshop = preAiWorkshopNames.some(w => lowerQuery.includes(w));
+        const fmtDate = (date: Date | null | undefined) => date ? new Date(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : 'N/A';
+        const earlyRespond = (msg: string) => res.status(200).json({ message: msg, vehicleReg: vehicle?.regNo, customerCode: vehicle?.customerCode ?? undefined });
+
+        if (vehicle) {
+            // Workshop location
+            if (checkIntent(lowerQuery, intents.location) || earlyMentionsWorkshop) {
+                const workshops: Record<string, string> = {
+                    'tuas': 'Tuas: 8 Tuas Avenue 18, S638892 (Tel: 9755 7336)',
+                    'changi': 'Changi: 48 Changi South Street 1, S486130 (Tel: 9755 7336)',
+                    'pandan': 'Pandan: Block K, Pandan Loop Ind. Estate, #01-12, S128219 (Tel: 8525 7679)',
+                    'ang mo kio': 'Ang Mo Kio: Block 5035 Ang Mo Kio Industrial Park 2, #01-363, S569538 (Tel: 9739 6433)',
+                    'amk': 'Ang Mo Kio: Block 5035 Ang Mo Kio Industrial Park 2, #01-363, S569538 (Tel: 9739 6433)',
+                    'woodlands': 'Woodlands: 39 Woodlands Close #01-28 Mega @ Woodlands, S737856 (Tel: 9739 6433)'
+                };
+                for (const [key, address] of Object.entries(workshops)) {
+                    if (lowerQuery.includes(key)) {
+                        return earlyRespond(`${address}\n\nBooking Hotline: 6864 0698`);
+                    }
+                }
+                if (vehicle.location) {
+                    const loc = vehicle.location.toLowerCase();
+                    const address = workshops[loc] || `${vehicle.location} workshop`;
+                    return earlyRespond(`Your vehicle ${vehicle.regNo} usually goes to our ${address}.\n\nBooking Hotline: 6864 0698`);
+                }
+            }
+
+            // Last service
+            if (checkIntent(lowerQuery, intents.lastService)) {
+                if (!vehicle.lastServiceDate) {
+                    return earlyRespond(`No service history found for your vehicle ${vehicle.regNo}.`);
+                }
+                return earlyRespond(`Your vehicle ${vehicle.regNo} was last serviced on ${fmtDate(vehicle.lastServiceDate)} at ${vehicle.lastMileage?.toLocaleString() ?? 'N/A'} km. Repair work: ${vehicle.lastRepairJob || 'No additional repairs'}.`);
+            }
+
+            // Service interval
+            if (checkIntent(lowerQuery, intents.interval)) {
+                const intervalInfo = vehicle.interval || vehicle.serviceInterval;
+                if (intervalInfo) {
+                    return earlyRespond(`The service interval for your vehicle ${vehicle.regNo} is ${intervalInfo}.`);
+                }
+            }
         }
 
         // ============ AI MODE ============
@@ -907,7 +963,7 @@ Need more details? Ask about warranty, repairs, battery, or contact info.`;
             if (!vehicle.lastServiceDate) {
                 return respond(`No service history found for your vehicle ${vehicle.regNo}.`);
             }
-            return respond(`Your last service was completed on ${formatDate(vehicle.lastServiceDate)} at ${vehicle.lastMileage ?? 'N/A'} km. Repair work: ${vehicle.lastRepairJob || 'No additional repairs'}.`);
+            return respond(`Your vehicle ${vehicle.regNo} was last serviced on ${formatDate(vehicle.lastServiceDate)} at ${vehicle.lastMileage?.toLocaleString() ?? 'N/A'} km. Repair work: ${vehicle.lastRepairJob || 'No additional repairs'}.`);
         }
 
         // 3 & 4. Warranty
@@ -1022,7 +1078,7 @@ Location-Specific Contacts:
             if (vehicle && vehicle.location) {
                 const loc = vehicle.location.toLowerCase();
                 const address = workshops[loc] || `${vehicle.location} workshop`;
-                return respond(`Your vehicle usually goes to our ${address}.`);
+                return respond(`Your vehicle ${vehicle.regNo} usually goes to our ${address}.\n\nBooking Hotline: 6864 0698`);
             }
 
             // Show all workshops
@@ -1035,7 +1091,7 @@ Location-Specific Contacts:
             if (!vehicle.lastServiceDate) {
                 return respond(`No service history found for your vehicle ${vehicle.regNo}.`);
             }
-            return respond(`Your last service was completed on ${formatDate(vehicle.lastServiceDate)} at ${vehicle.lastMileage ?? 'N/A'} km. Repair work: ${vehicle.lastRepairJob || 'No additional repairs'}.`);
+            return respond(`Your vehicle ${vehicle.regNo} was last serviced on ${formatDate(vehicle.lastServiceDate)} at ${vehicle.lastMileage?.toLocaleString() ?? 'N/A'} km. Repair work: ${vehicle.lastRepairJob || 'No additional repairs'}.`);
         }
 
         // New Intent: Current Mileage
@@ -1070,7 +1126,11 @@ Location-Specific Contacts:
         // 15. Interval
         if (checkIntent(lowerQuery, intents.interval)) {
             if (!vehicle) return respond("Please provide vehicle reg.");
-            return respond(`The service interval for your vehicle is ${vehicle.serviceInterval || vehicle.interval || 'standard'}.`);
+            const intervalInfo = vehicle.interval || vehicle.serviceInterval;
+            if (intervalInfo) {
+                return respond(`The service interval for your vehicle ${vehicle.regNo} is ${intervalInfo}.`);
+            }
+            return respond(`Service interval information is not available for vehicle ${vehicle.regNo}. Please contact the General Hotline at 6864 0698.`);
         }
 
         // 16. Repairs / Repair History

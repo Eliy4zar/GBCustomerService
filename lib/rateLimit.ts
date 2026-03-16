@@ -7,7 +7,7 @@ interface RateLimitEntry {
 const store = new Map<string, RateLimitEntry>();
 
 const WINDOW_MS = 60 * 1000; // 1 minute
-const MAX_REQUESTS = 30;
+const MAX_REQUESTS = parseInt(process.env.RATE_LIMIT_MAX || '30', 10);
 
 // Clean up old entries every 5 minutes
 setInterval(() => {

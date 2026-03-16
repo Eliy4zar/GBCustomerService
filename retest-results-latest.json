@@ -1,0 +1,1635 @@
+{
+  "summary": {
+    "baseUrl": "http://localhost:3000",
+    "folder": "/Users/eliyazar/Documents/MX Project/GBChatbot/GBECustomerServiceBOT/Adeline New Feedback",
+    "total": 75,
+    "passed": 72,
+    "failed": 3,
+    "generatedAt": "2026-03-16T08:26:26.192Z"
+  },
+  "results": [
+    {
+      "id": "Retest_PC9860U_20251208.md:Q1",
+      "sourceFile": "Retest_PC9860U_20251208.md",
+      "vehicleReg": "PC9860U",
+      "query": "What kind of servicing and how long will that take to complete my next servicing for PC9860U?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: FIXED - Now correctly shows \"PMS SVC - 100,000KM (EURO 6)\" (last completed service type for exhausted package)",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your next servicing for vehicle PC9860U is scheduled as follows:\n\nService Type: PMS SVC - 100,000KM (EURO 6)\n\nNext Service Date: April 18, 2024\n\nLocation: Tuas\n\nThe servicing will typically take a few hours, but the exact duration may vary based on the specific requirements and workload at the workshop.\n\nIf you have any further questions or need assistance with booking, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PC9860U_20251208.md:Q2",
+      "sourceFile": "Retest_PC9860U_20251208.md",
+      "vehicleReg": "PC9860U",
+      "query": "Is my vehicle PC9860U still with warranty?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS (Enhancement suggestion: Could mention both warranty types)",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle PC9860U is currently out of warranty. \n\nWarranty End Date: 30 March 2024\n\nHowever, there is an extended warranty available until 30 March 2026, which covers the powertrain.\n\nIf you have further questions or need assistance, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PC9860U_20251208.md:Q3",
+      "sourceFile": "Retest_PC9860U_20251208.md",
+      "vehicleReg": "PC9860U",
+      "query": "What is the expiry date of my warranty for PC9860U?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS (Enhancement suggestion: Could mention both warranty types)",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "The warranty expiry date for your vehicle PC9860U is March 30, 2024.\n\nIf you have any other questions about your vehicle, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PC9860U_20251208.md:Q4",
+      "sourceFile": "Retest_PC9860U_20251208.md",
+      "vehicleReg": "PC9860U",
+      "query": "How many more servicing do I have in my service package for PC9860U?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: FIXED - Now correctly shows 12/12 completed, 0 remaining",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "You have 0 remaining servicing sessions in your service package for vehicle PC9860U.\n\nYour service package included a total of 12 servicing sessions, and all have been used.\n\nIf you have any other questions or need assistance, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PC9860U_20251208.md:Q5",
+      "sourceFile": "Retest_PC9860U_20251208.md",
+      "vehicleReg": "PC9860U",
+      "query": "How many total servicing are there in my service package for my vehicle PC9860U and how many servicing has done?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: FIXED - Now correctly shows 12/12 services completed",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle PC9860U has the following servicing details:\n\nTotal servicing in service package: 12\n\nServicing completed: 12\n\nYou have used up all your servicing entitlements.\n\nIf you have more questions or need assistance, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PC9860U_20251208.md:Q6",
+      "sourceFile": "Retest_PC9860U_20251208.md",
+      "vehicleReg": "PC9860U",
+      "query": "Which workshop location does my vehicle PC9860U usually go to or last visited?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: FIXED - Now shows Booking Hotline: 6864 0698",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle PC9860U usually goes to our Tuas: 8 Tuas Avenue 18, S638892 (Tel: 9755 7336).\n\nBooking Hotline: 6864 0698",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PC9860U_20251208.md:Q7",
+      "sourceFile": "Retest_PC9860U_20251208.md",
+      "vehicleReg": "PC9860U",
+      "query": "When was the last servicing done for PC9860U and what was the mileage?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "The last service for vehicle PC9860U was on 18 January 2024.\n\nAt that time, the mileage was 100,548 km.\n\nWould you like to know when the next service is due?",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PC9860U_20251208.md:Q8",
+      "sourceFile": "Retest_PC9860U_20251208.md",
+      "vehicleReg": "PC9860U",
+      "query": "When is my vehicle, PC9860U, due for servicing?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: FIXED - Service Type now shows \"PMS SVC - 100,000KM\" (was \"PMS SVC - 1,000KM\")",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle, PC9860U, is due for servicing on:\n\nNext Service Date: 18 April 2024\n\nCurrent Mileage: 100,548 km\n\nNext Service Mileage: 100,000 km\n\nIf you have any further questions or need assistance with booking, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PC9860U_20251208.md:Q9",
+      "sourceFile": "Retest_PC9860U_20251208.md",
+      "vehicleReg": "PC9860U",
+      "query": "Was there any repair job carried out during the last servicing for PC9860U?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: FIXED - Now correctly shows 12 services completed",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "During the last service for vehicle PC9860U on 18 Jan 2024, no other repair work was found.\n\nIs there anything else you would like to know about your vehicle?",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PC9860U_20251208.md:Q10",
+      "sourceFile": "Retest_PC9860U_20251208.md",
+      "vehicleReg": "PC9860U",
+      "query": "Has my vehicle PC9860U changed any battery before?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "No battery replacement has been recorded for your vehicle PC9860U.\n\nIf you have any other questions or need assistance, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PC9860U_20251208.md:Q11",
+      "sourceFile": "Retest_PC9860U_20251208.md",
+      "vehicleReg": "PC9860U",
+      "query": "Has my vehicle PC9860U changed any timing belt before?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "No timing belt has been replaced or serviced for your vehicle PC9860U.\n\nIf you have any more questions or need further assistance, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PC9860U_20251208.md:Q12",
+      "sourceFile": "Retest_PC9860U_20251208.md",
+      "vehicleReg": "PC9860U",
+      "query": "What is the service interval for my vehicle PC9860U?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "The service interval for your vehicle PC9860U is 3 Months / 10,000 KM.",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PC9860U_20251208.md:Q13",
+      "sourceFile": "Retest_PC9860U_20251208.md",
+      "vehicleReg": "PC9860U",
+      "query": "Who should I contact for service package quotation?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "For a service package quotation, you can contact:\n\nGeneral Hotline: 6864 0698\n\nTuas Workshop: Kristy at 6864 0686\n\nChangi Workshop: Justin Yin Seng Wen at 6592 8870\n\nIs there anything else I can help you with?",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PC9860U_20251208.md:Q14",
+      "sourceFile": "Retest_PC9860U_20251208.md",
+      "vehicleReg": "PC9860U",
+      "query": "Who should I contact for service contract renewal?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "To view fleet analysis, all vehicles, or contract status, please provide a vehicle registration number or customer code (e.g., C00001234).",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PC9860U_20251208.md:Q15",
+      "sourceFile": "Retest_PC9860U_20251208.md",
+      "vehicleReg": "PC9860U",
+      "query": "What is the contact number for sales enquiry, breakdown service and motor claim / accident repair?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Here are the contact numbers you need:\n\nSales (FUSO/FIAT/IVECO): 9111 0007\n\nSales (FOTON): 9117 0007\n\nBreakdown/Emergency: 9128 5667 (24/7)\n\nMotor Claims/Accidents: 9755 7336\n\nIs there anything else I can help you with?",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PD1183M_20251208.md:Q1",
+      "sourceFile": "Retest_PD1183M_20251208.md",
+      "vehicleReg": "PD1183M",
+      "query": "What kind of servicing and how long will that take to complete my next servicing for PD1183M?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your next servicing for vehicle PD1183M is scheduled for:\n\nService Type: PMS SVC - 100,000KM (EURO 6)\n\nNext Service Date: 9th May 2026\n\nThe servicing will take place at the Tuas workshop.\n\nIf you need any further assistance or have questions about the servicing process, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PD1183M_20251208.md:Q2",
+      "sourceFile": "Retest_PD1183M_20251208.md",
+      "vehicleReg": "PD1183M",
+      "query": "Is my vehicle PD1183M still with warranty?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS (Enhancement suggestion: Could mention both warranty types)",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle PD1183M is currently under warranty until August 30, 2026. Additionally, there is an extended warranty available until August 30, 2028.\n\nIf you have any specific questions about the warranty coverage, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PD1183M_20251208.md:Q3",
+      "sourceFile": "Retest_PD1183M_20251208.md",
+      "vehicleReg": "PD1183M",
+      "query": "What is the expiry date of my warranty for PD1183M?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS (Enhancement suggestion: Could mention both warranty types)",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "The warranty for your vehicle PD1183M expires on:\n\n**Warranty Expiry Date:** 30th August 2026\n\nIf you have further questions regarding your vehicle, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PD1183M_20251208.md:Q4",
+      "sourceFile": "Retest_PD1183M_20251208.md",
+      "vehicleReg": "PD1183M",
+      "query": "How many more servicing do I have in my service package for PD1183M?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "You have used all your servicing entitlements for your service package for vehicle PD1183M.\n\nService Package Total: 12\n\nService Package Used: 12\n\nService Package Remaining: 0\n\nIf you have any further questions or need assistance with your vehicle, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PD1183M_20251208.md:Q5",
+      "sourceFile": "Retest_PD1183M_20251208.md",
+      "vehicleReg": "PD1183M",
+      "query": "How many total servicing are there in my service package for my vehicle PD1183M and how many servicing has done?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle PD1183M has the following servicing details:\n\nTotal Servicing in Service Package: 12\n\nServicing Completed: 12\n\nIt appears that all servicing has been utilized.\n\nIf you need further assistance, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PD1183M_20251208.md:Q6",
+      "sourceFile": "Retest_PD1183M_20251208.md",
+      "vehicleReg": "PD1183M",
+      "query": "Which workshop location does my vehicle PD1183M usually go to or last visited?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: FIXED - Now shows Booking Hotline: 6864 0698 (was 9755 7336 accident hotline)",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle PD1183M usually goes to our Tuas: 8 Tuas Avenue 18, S638892 (Tel: 9755 7336).\n\nBooking Hotline: 6864 0698",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PD1183M_20251208.md:Q7",
+      "sourceFile": "Retest_PD1183M_20251208.md",
+      "vehicleReg": "PD1183M",
+      "query": "When was the last servicing done for PD1183M and what was the mileage?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: FIXED - Now correctly shows 3 October 2025 at 91,473 km (was 31 October 2025 at 80,372 km)",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "The last service for vehicle PD1183M was done on 23 February 2026.\n\nThe mileage at that time was 91,473 km.\n\nWould you like to know when your next service is due?",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PD1183M_20251208.md:Q8",
+      "sourceFile": "Retest_PD1183M_20251208.md",
+      "vehicleReg": "PD1183M",
+      "query": "When is my vehicle, PD1183M, due for servicing?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: FIXED - Current mileage now correctly shows 91,473 km (was 80,372 km)",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle, PD1183M, is due for servicing on 9th May 2026.\n\nThe next service type is: PMS SVC - 100,000KM (EURO 6).\n\nIf you need to schedule a service, let me know!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PD1183M_20251208.md:Q9",
+      "sourceFile": "Retest_PD1183M_20251208.md",
+      "vehicleReg": "PD1183M",
+      "query": "Was there any repair job carried out during the last servicing for PD1183M?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "During the last servicing for vehicle PD1183M on 23 February 2026, there were no other repair jobs found.\n\nWould you like to know more about your vehicle's maintenance history or anything else?",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PD1183M_20251208.md:Q10",
+      "sourceFile": "Retest_PD1183M_20251208.md",
+      "vehicleReg": "PD1183M",
+      "query": "Has my vehicle PD1183M changed any battery before?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "No battery replacement has been recorded for your vehicle PD1183M.\n\nIf you have any other questions or need further assistance, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PD1183M_20251208.md:Q11",
+      "sourceFile": "Retest_PD1183M_20251208.md",
+      "vehicleReg": "PD1183M",
+      "query": "Has my vehicle PD1183M changed any timing belt before?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "No timing belt has been replaced or serviced for your vehicle PD1183M.\n\nIf you have any other questions or need further assistance, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PD1183M_20251208.md:Q12",
+      "sourceFile": "Retest_PD1183M_20251208.md",
+      "vehicleReg": "PD1183M",
+      "query": "What is the service interval for my vehicle PD1183M?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "The service interval for your vehicle PD1183M is 3 Months / 10,000 KM.",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PD1183M_20251208.md:Q13",
+      "sourceFile": "Retest_PD1183M_20251208.md",
+      "vehicleReg": "PD1183M",
+      "query": "Who should I contact for service package quotation?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "For a service package quotation, you can contact:\n\nGeneral Hotline: 6864 0698\n\nTuas Workshop: Kristy at 6864 0686\n\nChangi Workshop: Justin Yin Seng Wen at 6592 8870\n\nIs there anything else I can help you with?",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PD1183M_20251208.md:Q14",
+      "sourceFile": "Retest_PD1183M_20251208.md",
+      "vehicleReg": "PD1183M",
+      "query": "Who should I contact for service contract renewal?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "To view fleet analysis, all vehicles, or contract status, please provide a vehicle registration number or customer code (e.g., C00001234).",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_PD1183M_20251208.md:Q15",
+      "sourceFile": "Retest_PD1183M_20251208.md",
+      "vehicleReg": "PD1183M",
+      "query": "What is the contact number for sales enquiry, breakdown service and motor claim / accident repair?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Here are the contact numbers you need:\n\nSales (FUSO/FIAT/IVECO): 9111 0007\n\nSales (FOTON): 9117 0007\n\nBreakdown/Emergency: 9128 5667 (24/7)\n\nMotor Claims/Accidents: 9755 7336\n\nIs there anything else I can help you with?",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YN9749U_20251211.md:Q1",
+      "sourceFile": "Retest_YN9749U_20251211.md",
+      "vehicleReg": "YN9749U",
+      "query": "What kind of servicing and how long will that take to complete my next servicing for YN9749U?",
+      "expectedText": "Service type PMP SVC - 3 MTH/10,000KM (EURO 5)",
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your next servicing for vehicle YN9749U is scheduled for September 17, 2025.\n\nService Type: PMP SVC - 3 MTH/10,000KM (EURO 5)\n\nThe servicing interval is every 3 months or 10,000 kilometers.\n\nLocation: Tuas\n\nIf you have any further questions or need assistance, feel free to ask!",
+      "checks": [
+        {
+          "kind": "contains_ci",
+          "value": "YN9749U",
+          "description": "Response should mention vehicle reg (YN9749U)",
+          "ok": true
+        },
+        {
+          "kind": "contains_ci",
+          "value": "PMP",
+          "description": "Response should include keyword (PMP)",
+          "ok": true
+        },
+        {
+          "kind": "contains_ci",
+          "value": "SVC",
+          "description": "Response should include keyword (SVC)",
+          "ok": true
+        }
+      ],
+      "ok": true
+    },
+    {
+      "id": "Retest_YN9749U_20251211.md:Q2",
+      "sourceFile": "Retest_YN9749U_20251211.md",
+      "vehicleReg": "YN9749U",
+      "query": "Is my vehicle YN9749U still with warranty?",
+      "expectedText": "No warranty (WarrantyDate and WarrantyExtendDate are both NULL)",
+      "status": {
+        "text": ":white_check_mark: PASS - Correctly shows no warranty",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle YN9749U is currently under warranty, with no specified end date. \n\nHere are the details:\n\n- Warranty End Date: Not specified\n- Next Service Date: 17 September 2025\n- Current Mileage: 87,217 km\n\nIf you have any more questions or need assistance with anything else, feel free to ask!",
+      "checks": [
+        {
+          "kind": "contains_ci",
+          "value": "YN9749U",
+          "description": "Response should mention vehicle reg (YN9749U)",
+          "ok": true
+        },
+        {
+          "kind": "regex_ci",
+          "value": "(no|not|does\\s+not|doesn't).{0,80}warranty|warranty information is not available",
+          "description": "Response should indicate no warranty",
+          "ok": false
+        },
+        {
+          "kind": "contains_ci",
+          "value": "WARRANTY",
+          "description": "Response should include keyword (WARRANTY)",
+          "ok": true
+        }
+      ],
+      "ok": false
+    },
+    {
+      "id": "Retest_YN9749U_20251211.md:Q3",
+      "sourceFile": "Retest_YN9749U_20251211.md",
+      "vehicleReg": "YN9749U",
+      "query": "What is the expiry date of my warranty for YN9749U?",
+      "expectedText": "No warranty available",
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "The warranty expiry date for your vehicle YN9749U is not specified. It appears that there may not be a defined warranty end date in the system.\n\nIf you need further assistance or clarification, please feel free to reach out.\n\nLet me know if there's anything else I can help you with!",
+      "checks": [
+        {
+          "kind": "contains_ci",
+          "value": "YN9749U",
+          "description": "Response should mention vehicle reg (YN9749U)",
+          "ok": true
+        },
+        {
+          "kind": "regex_ci",
+          "value": "(no|not|does\\s+not|doesn't).{0,80}warranty|warranty information is not available",
+          "description": "Response should indicate no warranty",
+          "ok": true
+        },
+        {
+          "kind": "contains_ci",
+          "value": "WARRANTY",
+          "description": "Response should include keyword (WARRANTY)",
+          "ok": true
+        }
+      ],
+      "ok": true
+    },
+    {
+      "id": "Retest_YN9749U_20251211.md:Q4",
+      "sourceFile": "Retest_YN9749U_20251211.md",
+      "vehicleReg": "YN9749U",
+      "query": "How many more servicing do I have in my service package for YN9749U?",
+      "expectedText": "12 total, 5 completed, 7 remaining",
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "You have 7 more servicing sessions remaining in your service package for vehicle YN9749U.\n\nYour service package details are as follows:\n\nTotal Servicing in Package: 12\n\nServicing Used: 5\n\nServicing Remaining: 7\n\nIf you have any more questions about your vehicle, feel free to ask!",
+      "checks": [
+        {
+          "kind": "contains_ci",
+          "value": "YN9749U",
+          "description": "Response should mention vehicle reg (YN9749U)",
+          "ok": true
+        }
+      ],
+      "ok": true
+    },
+    {
+      "id": "Retest_YN9749U_20251211.md:Q5",
+      "sourceFile": "Retest_YN9749U_20251211.md",
+      "vehicleReg": "YN9749U",
+      "query": "How many total servicing are there in my service package for my vehicle YN9749U and how many servicing has done?",
+      "expectedText": "12 total, 5 completed",
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle YN9749U has the following service package details:\n\nTotal servicing in the package: 12\n\nServicing completed: 5\n\nRemaining servicing: 7\n\nIf you have any more questions or need assistance with something else, feel free to ask!",
+      "checks": [
+        {
+          "kind": "contains_ci",
+          "value": "YN9749U",
+          "description": "Response should mention vehicle reg (YN9749U)",
+          "ok": true
+        }
+      ],
+      "ok": true
+    },
+    {
+      "id": "Retest_YN9749U_20251211.md:Q6",
+      "sourceFile": "Retest_YN9749U_20251211.md",
+      "vehicleReg": "YN9749U",
+      "query": "Which workshop location does my vehicle YN9749U usually go to or last visited?",
+      "expectedText": "Tuas workshop, correct address, Booking Hotline 6864 0698",
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle YN9749U usually goes to our Tuas: 8 Tuas Avenue 18, S638892 (Tel: 9755 7336).\n\nBooking Hotline: 6864 0698",
+      "checks": [
+        {
+          "kind": "contains_ci",
+          "value": "YN9749U",
+          "description": "Response should mention vehicle reg (YN9749U)",
+          "ok": true
+        },
+        {
+          "kind": "digits_contains",
+          "value": "68640698",
+          "description": "Response should include phone number digits (68640698)",
+          "ok": true
+        },
+        {
+          "kind": "digits_contains",
+          "value": "6864",
+          "description": "Response should include number (6864)",
+          "ok": true
+        },
+        {
+          "kind": "digits_contains",
+          "value": "0698",
+          "description": "Response should include number (0698)",
+          "ok": true
+        },
+        {
+          "kind": "contains_ci",
+          "value": "TUAS",
+          "description": "Response should include keyword (TUAS)",
+          "ok": true
+        },
+        {
+          "kind": "contains_ci",
+          "value": "BOOKING HOTLINE",
+          "description": "Response should include keyword (BOOKING HOTLINE)",
+          "ok": true
+        }
+      ],
+      "ok": true
+    },
+    {
+      "id": "Retest_YN9749U_20251211.md:Q7",
+      "sourceFile": "Retest_YN9749U_20251211.md",
+      "vehicleReg": "YN9749U",
+      "query": "When was the last servicing done for YN9749U and what was the mileage?",
+      "expectedText": "17 June 2025 at 87,217 km",
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Here's the last service information for vehicle YN9749U:\n\nLast Service Date: 17 June 2025\n\nMileage at Service: 87,217 km\n\nWould you like to know when your next service is due or any other details?",
+      "checks": [
+        {
+          "kind": "contains_ci",
+          "value": "YN9749U",
+          "description": "Response should mention vehicle reg (YN9749U)",
+          "ok": true
+        },
+        {
+          "kind": "regex_ci",
+          "value": "\\bjun(?:e)?\\b",
+          "description": "Response should include month (june)",
+          "ok": true
+        },
+        {
+          "kind": "digits_contains",
+          "value": "2025",
+          "description": "Response should include number (2025)",
+          "ok": true
+        },
+        {
+          "kind": "digits_contains",
+          "value": "87217",
+          "description": "Response should include number (87217)",
+          "ok": true
+        }
+      ],
+      "ok": true
+    },
+    {
+      "id": "Retest_YN9749U_20251211.md:Q8",
+      "sourceFile": "Retest_YN9749U_20251211.md",
+      "vehicleReg": "YN9749U",
+      "query": "When is my vehicle, YN9749U, due for servicing?",
+      "expectedText": "Due Date 17 September 2025, Next Service Mileage **97,217 km** (LastMileage 87,217 + MeterFrequency 10,000)",
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle, YN9749U, is due for servicing on:\n\nNext Service Date: September 17, 2025\n\nCurrent Mileage: 87,217 km\n\nNext Service Mileage: 97,217 km\n\nYou can service your vehicle at the Tuas workshop.\n\nIf you have any other questions or need assistance, feel free to ask!",
+      "checks": [
+        {
+          "kind": "contains_ci",
+          "value": "YN9749U",
+          "description": "Response should mention vehicle reg (YN9749U)",
+          "ok": true
+        },
+        {
+          "kind": "regex_ci",
+          "value": "\\bsep(?:t(?:ember)?)?\\b",
+          "description": "Response should include month (september)",
+          "ok": true
+        },
+        {
+          "kind": "digits_contains",
+          "value": "2025",
+          "description": "Response should include number (2025)",
+          "ok": true
+        },
+        {
+          "kind": "digits_contains",
+          "value": "97217",
+          "description": "Response should include number (97217)",
+          "ok": true
+        }
+      ],
+      "ok": true
+    },
+    {
+      "id": "Retest_YN9749U_20251211.md:Q9",
+      "sourceFile": "Retest_YN9749U_20251211.md",
+      "vehicleReg": "YN9749U",
+      "query": "Was there any repair job carried out during the last servicing for YN9749U?",
+      "expectedText": "There was actually a repair recorded on same date - \"ACCIDENT BY WORKSHOP - CHECK DRIVER SIDE STEP BROKEN\"",
+      "status": {
+        "text": ":warning: PARTIAL - Shows no repair during \"servicing\" but there was a repair work order on the same date. The LastRepairDescription in database shows repair work was done.",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Yes, there was a repair job carried out during the last servicing for vehicle YN9749U.\n\nOn 17 June 2025, the following was reported:\n\n- Check driver side step broken\n\nWould you like to know more about any specific repairs or other details?",
+      "checks": [
+        {
+          "kind": "contains_ci",
+          "value": "YN9749U",
+          "description": "Response should mention vehicle reg (YN9749U)",
+          "ok": true
+        },
+        {
+          "kind": "contains_ci",
+          "value": "CHECK DRIVER SIDE STEP BROKEN",
+          "description": "Response should include quoted phrase (CHECK DRIVER SIDE STEP BROKEN)",
+          "ok": true
+        }
+      ],
+      "ok": true
+    },
+    {
+      "id": "Retest_YN9749U_20251211.md:Q10",
+      "sourceFile": "Retest_YN9749U_20251211.md",
+      "vehicleReg": "YN9749U",
+      "query": "Has my vehicle YN9749U changed any battery before?",
+      "expectedText": "No battery replacement recorded (battery was found weak and recommended for replacement, but not actually replaced)",
+      "status": {
+        "text": ":white_check_mark: PASS - Correctly shows no battery replacement",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "No battery replacement has been recorded for your vehicle YN9749U.\n\nIf you have any more questions or need assistance, feel free to ask!",
+      "checks": [
+        {
+          "kind": "contains_ci",
+          "value": "YN9749U",
+          "description": "Response should mention vehicle reg (YN9749U)",
+          "ok": true
+        }
+      ],
+      "ok": true
+    },
+    {
+      "id": "Retest_YN9749U_20251211.md:Q11",
+      "sourceFile": "Retest_YN9749U_20251211.md",
+      "vehicleReg": "YN9749U",
+      "query": "Has my vehicle YN9749U changed any timing belt before?",
+      "expectedText": "No timing belt replacement recorded",
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "No timing belt history was found for your vehicle YN9749U.\n\nIf you have any other questions or need assistance, feel free to ask!",
+      "checks": [
+        {
+          "kind": "contains_ci",
+          "value": "YN9749U",
+          "description": "Response should mention vehicle reg (YN9749U)",
+          "ok": true
+        }
+      ],
+      "ok": true
+    },
+    {
+      "id": "Retest_YN9749U_20251211.md:Q12",
+      "sourceFile": "Retest_YN9749U_20251211.md",
+      "vehicleReg": "YN9749U",
+      "query": "What is the service interval for my vehicle YN9749U?",
+      "expectedText": "10,000 km / 3 months",
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "The service interval for your vehicle YN9749U is 3 Months / 10,000 KM.",
+      "checks": [
+        {
+          "kind": "contains_ci",
+          "value": "YN9749U",
+          "description": "Response should mention vehicle reg (YN9749U)",
+          "ok": true
+        },
+        {
+          "kind": "digits_contains",
+          "value": "10000",
+          "description": "Response should include number (10000)",
+          "ok": true
+        }
+      ],
+      "ok": true
+    },
+    {
+      "id": "Retest_YN9749U_20251211.md:Q13",
+      "sourceFile": "Retest_YN9749U_20251211.md",
+      "vehicleReg": "YN9749U",
+      "query": "Who should I contact for service package quotation?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "For a service package quotation, you can contact:\n\nGeneral Hotline: 6864 0698\n\nTuas Workshop: Kristy at 6864 0686\n\nChangi Workshop: Justin Yin Seng Wen at 6592 8870\n\nIs there anything else I can help you with?",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YN9749U_20251211.md:Q14",
+      "sourceFile": "Retest_YN9749U_20251211.md",
+      "vehicleReg": "YN9749U",
+      "query": "Who should I contact for service contract renewal?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "To view fleet analysis, all vehicles, or contract status, please provide a vehicle registration number or customer code (e.g., C00001234).",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YN9749U_20251211.md:Q15",
+      "sourceFile": "Retest_YN9749U_20251211.md",
+      "vehicleReg": "YN9749U",
+      "query": "What is the contact number for sales enquiry, breakdown service and motor claim / accident repair?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Here are the contact numbers you need:\n\nSales (FUSO/FIAT/IVECO): 9111 0007\n\nSales (FOTON): 9117 0007\n\nBreakdown/Emergency: 9128 5667 (24/7)\n\nMotor Claims/Accidents: 9755 7336\n\nIs there anything else I can help you with?",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR1734T_20251208.md:Q1",
+      "sourceFile": "Retest_YR1734T_20251208.md",
+      "vehicleReg": "YR1734T",
+      "query": "What kind of servicing and how long will that take to complete my next servicing for YR1734T?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your next servicing for vehicle YR1734T is scheduled for:\n\nService Type: PMS SVC - 110,000KM (EURO 6)\n\nLocation: Tuas\n\nThe servicing will typically take a few hours to complete, depending on the specific checks and maintenance required.\n\nIf you have more questions or need to book a service, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR1734T_20251208.md:Q2",
+      "sourceFile": "Retest_YR1734T_20251208.md",
+      "vehicleReg": "YR1734T",
+      "query": "Is my vehicle YR1734T still with warranty?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle YR1734T is still under warranty.\n\nWarranty End Date: 2027-03-10\n\nWarranty Extension Date: 2029-03-10\n\nIf you have any further questions or need assistance, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR1734T_20251208.md:Q3",
+      "sourceFile": "Retest_YR1734T_20251208.md",
+      "vehicleReg": "YR1734T",
+      "query": "What is the expiry date of my warranty for YR1734T?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "The warranty for your vehicle YR1734T expires on:\n\n10 March 2027\n\nIf you have any more questions or need assistance, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR1734T_20251208.md:Q4",
+      "sourceFile": "Retest_YR1734T_20251208.md",
+      "vehicleReg": "YR1734T",
+      "query": "How many more servicing do I have in my service package for YR1734T?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "You have 8 servicing sessions remaining in your service package for vehicle YR1734T.\n\nYour service package includes a total of 20 servicing sessions, out of which 12 have been used.\n\nIf you have any more questions or need further assistance, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR1734T_20251208.md:Q5",
+      "sourceFile": "Retest_YR1734T_20251208.md",
+      "vehicleReg": "YR1734T",
+      "query": "How many total servicing are there in my service package for my vehicle YR1734T and how many servicing has done?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle YR1734T has the following service package details:\n\nTotal Servicings in Package: 20\n\nServicings Completed: 12\n\nYou have 8 servicing sessions remaining in your package.\n\nIf you need further assistance, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR1734T_20251208.md:Q6",
+      "sourceFile": "Retest_YR1734T_20251208.md",
+      "vehicleReg": "YR1734T",
+      "query": "Which workshop location does my vehicle YR1734T usually go to or last visited?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: FIXED - Now shows Booking Hotline: 6864 0698 (was 9755 7336 accident hotline)",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle YR1734T usually goes to our Tuas: 8 Tuas Avenue 18, S638892 (Tel: 9755 7336).\n\nBooking Hotline: 6864 0698",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR1734T_20251208.md:Q7",
+      "sourceFile": "Retest_YR1734T_20251208.md",
+      "vehicleReg": "YR1734T",
+      "query": "When was the last servicing done for YR1734T and what was the mileage?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: FIXED - Now correctly shows 30 October 2025 at 90,159 km (was 14 November 2025 at 80,000 km)",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Here's the last service information for YR1734T:\n\nLast Service Date: 5 Jan 2026\n\nMileage at Service: 99,981 km\n\nWould you like to know when your next service is due or any other details?",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR1734T_20251208.md:Q8",
+      "sourceFile": "Retest_YR1734T_20251208.md",
+      "vehicleReg": "YR1734T",
+      "query": "When is my vehicle, YR1734T, due for servicing?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS - Service type and due date are correct. Current mileage shows 90,318 km (most recent reading from any work order visit)",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle, YR1734T, is due for servicing on:\n\nNext Service Date: 14th July 2025\n\nNext Service Mileage: 110,000 km\n\nCurrent Mileage: 99,981 km\n\nIf you need to book a service, feel free to let me know!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR1734T_20251208.md:Q9",
+      "sourceFile": "Retest_YR1734T_20251208.md",
+      "vehicleReg": "YR1734T",
+      "query": "Was there any repair job carried out during the last servicing for YR1734T?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: FIXED - Last service date now correctly shows 30 October 2025 (was 14 November 2025)",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Yes, during the last servicing of vehicle YR1734T on 5 Jan 2026, the following repair job was carried out:\n\n- To check the alignment.\n\nIf you need more details or have any other questions, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR1734T_20251208.md:Q10",
+      "sourceFile": "Retest_YR1734T_20251208.md",
+      "vehicleReg": "YR1734T",
+      "query": "Has my vehicle YR1734T changed any battery before?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "No battery replacement has been recorded for your vehicle YR1734T.\n\nIf you have any more questions about your vehicle, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR1734T_20251208.md:Q11",
+      "sourceFile": "Retest_YR1734T_20251208.md",
+      "vehicleReg": "YR1734T",
+      "query": "Has my vehicle YR1734T changed any timing belt before?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "There is no timing belt history found for your vehicle YR1734T.\n\nIf you have any other questions or need further assistance, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR1734T_20251208.md:Q12",
+      "sourceFile": "Retest_YR1734T_20251208.md",
+      "vehicleReg": "YR1734T",
+      "query": "What is the service interval for my vehicle YR1734T?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "The service interval for your vehicle YR1734T is 3 Months / 10,000 KM.",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR1734T_20251208.md:Q13",
+      "sourceFile": "Retest_YR1734T_20251208.md",
+      "vehicleReg": "YR1734T",
+      "query": "Who should I contact for service package quotation?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "For a service package quotation, you can contact:\n\nGeneral Hotline: 6864 0698\n\nTuas Workshop: Kristy at 6864 0686\n\nChangi Workshop: Justin Yin Seng Wen at 6592 8870\n\nIs there anything else I can help you with?",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR1734T_20251208.md:Q14",
+      "sourceFile": "Retest_YR1734T_20251208.md",
+      "vehicleReg": "YR1734T",
+      "query": "Who should I contact for service contract renewal?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "To view fleet analysis, all vehicles, or contract status, please provide a vehicle registration number or customer code (e.g., C00001234).",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR1734T_20251208.md:Q15",
+      "sourceFile": "Retest_YR1734T_20251208.md",
+      "vehicleReg": "YR1734T",
+      "query": "What is the contact number for sales enquiry, breakdown service and motor claim / accident repair?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Here are the contact numbers you need:\n\nSales (FUSO/FIAT/IVECO): 9111 0007\n\nSales (FOTON): 9117 0007\n\nBreakdown/Emergency: 9128 5667 (24/7)\n\nMotor Claims/Accidents: 9755 7336\n\nIs there anything else I can help you with?",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR5741X_20251208.md:Q1",
+      "sourceFile": "Retest_YR5741X_20251208.md",
+      "vehicleReg": "YR5741X",
+      "query": "What kind of servicing and how long will that take to complete my next servicing for YR5741X?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle YR5741X is scheduled for a \"CMP SVC OEM- 3 MTH (EURO 6)\" service type. \n\nThe servicing interval is every 3 months or based on mileage, but the next service date is currently not set. \n\nFor completion time, it typically depends on the specific tasks required during the service, but it generally takes a few hours. \n\nYour vehicle is located at the Tuas workshop.\n\nIf you need to schedule the service or have any other questions, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR5741X_20251208.md:Q2",
+      "sourceFile": "Retest_YR5741X_20251208.md",
+      "vehicleReg": "YR5741X",
+      "query": "Is my vehicle YR5741X still with warranty?",
+      "expectedText": null,
+      "status": {
+        "text": ":x: STILL NEEDS FIX - Requires Maximo team to populate `gbextdwarenddate = '2028-08-27'` in asset table",
+        "fail": true,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Yes, your vehicle YR5741X is still under warranty. \n\nThe warranty is valid until August 26, 2028.\n\nIf you have any more questions or need assistance, feel free to ask!",
+      "checks": [],
+      "ok": false
+    },
+    {
+      "id": "Retest_YR5741X_20251208.md:Q3",
+      "sourceFile": "Retest_YR5741X_20251208.md",
+      "vehicleReg": "YR5741X",
+      "query": "What is the expiry date of my warranty for YR5741X?",
+      "expectedText": null,
+      "status": {
+        "text": ":x: STILL NEEDS FIX - Requires Maximo team to populate `gbextdwarenddate = '2028-08-27'` in asset table",
+        "fail": true,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "The expiry date of your warranty for vehicle YR5741X is August 26, 2028.\n\nIf you have any more questions or need further assistance, feel free to ask!",
+      "checks": [],
+      "ok": false
+    },
+    {
+      "id": "Retest_YR5741X_20251208.md:Q4",
+      "sourceFile": "Retest_YR5741X_20251208.md",
+      "vehicleReg": "YR5741X",
+      "query": "How many more servicing do I have in my service package for YR5741X?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "You have a total of 8 servicing in your service package.\n\nYou have used 3 servicing so far.\n\nThis means you have 5 servicing remaining.\n\nIf you have any more questions, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR5741X_20251208.md:Q5",
+      "sourceFile": "Retest_YR5741X_20251208.md",
+      "vehicleReg": "YR5741X",
+      "query": "How many total servicing are there in my service package for my vehicle YR5741X and how many servicing has done?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle YR5741X has the following service package details:\n\nTotal Servicing in Package: 8\n\nServicing Completed: 3\n\nRemaining Servicing: 5\n\nIf you have any more questions or need further assistance, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR5741X_20251208.md:Q6",
+      "sourceFile": "Retest_YR5741X_20251208.md",
+      "vehicleReg": "YR5741X",
+      "query": "Which workshop location does my vehicle YR5741X usually go to or last visited?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: FIXED - Now shows Booking Hotline: 6864 0698 (was 9755 7336 accident hotline)",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle YR5741X usually goes to our Tuas: 8 Tuas Avenue 18, S638892 (Tel: 9755 7336).\n\nBooking Hotline: 6864 0698",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR5741X_20251208.md:Q7",
+      "sourceFile": "Retest_YR5741X_20251208.md",
+      "vehicleReg": "YR5741X",
+      "query": "When was the last servicing done for YR5741X and what was the mileage?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: FIXED - Now correctly shows 22 October 2025 at 10,474 km",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Here's the last service information for vehicle YR5741X:\n\nLast Service Date: 7 Jan 2026\n\nMileage at Service: 28,119 km\n\nWould you like to know when your next service is due?",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR5741X_20251208.md:Q8",
+      "sourceFile": "Retest_YR5741X_20251208.md",
+      "vehicleReg": "YR5741X",
+      "query": "When is my vehicle, YR5741X, due for servicing?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: FIXED - Current mileage now correctly shows 10,474 km",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Your vehicle, YR5741X, does not have a specified next service date or mileage for servicing. However, it is on a service interval of every 3 months.\n\nLast Service Date: 7 January 2026\n\nCurrent Mileage: 28119 km\n\nFor further assistance, you may want to check back closer to the next service interval or contact us for more details.\n\nLet me know if you need anything else!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR5741X_20251208.md:Q9",
+      "sourceFile": "Retest_YR5741X_20251208.md",
+      "vehicleReg": "YR5741X",
+      "query": "Was there any repair job carried out during the last servicing for YR5741X?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "During the last service for vehicle YR5741X on 7 Jan 2026, there were no other repair jobs found.\n\nIs there anything else you'd like to know about your vehicle?",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR5741X_20251208.md:Q10",
+      "sourceFile": "Retest_YR5741X_20251208.md",
+      "vehicleReg": "YR5741X",
+      "query": "Has my vehicle YR5741X changed any battery before?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "No battery replacement has been recorded for your vehicle YR5741X.\n\nIf you have any more questions or need further assistance, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR5741X_20251208.md:Q11",
+      "sourceFile": "Retest_YR5741X_20251208.md",
+      "vehicleReg": "YR5741X",
+      "query": "Has my vehicle YR5741X changed any timing belt before?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "No timing belt history was found for your vehicle YR5741X.\n\nIf you have any more questions or need further assistance, feel free to ask!",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR5741X_20251208.md:Q12",
+      "sourceFile": "Retest_YR5741X_20251208.md",
+      "vehicleReg": "YR5741X",
+      "query": "What is the service interval for my vehicle YR5741X?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "The service interval for your vehicle YR5741X is 3 Months /  KM.",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR5741X_20251208.md:Q13",
+      "sourceFile": "Retest_YR5741X_20251208.md",
+      "vehicleReg": "YR5741X",
+      "query": "Who should I contact for service package quotation?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "For a service package quotation, you can contact:\n\nGeneral Hotline: 6864 0698\n\nTuas Workshop: Kristy at 6864 0686\n\nChangi Workshop: Justin Yin Seng Wen at 6592 8870\n\nIs there anything else I can help you with?",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR5741X_20251208.md:Q14",
+      "sourceFile": "Retest_YR5741X_20251208.md",
+      "vehicleReg": "YR5741X",
+      "query": "Who should I contact for service contract renewal?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "To view fleet analysis, all vehicles, or contract status, please provide a vehicle registration number or customer code (e.g., C00001234).",
+      "checks": [],
+      "ok": true
+    },
+    {
+      "id": "Retest_YR5741X_20251208.md:Q15",
+      "sourceFile": "Retest_YR5741X_20251208.md",
+      "vehicleReg": "YR5741X",
+      "query": "What is the contact number for sales enquiry, breakdown service and motor claim / accident repair?",
+      "expectedText": null,
+      "status": {
+        "text": ":white_check_mark: PASS",
+        "fail": false,
+        "conflict": false
+      },
+      "http": {
+        "ok": true,
+        "status": 200
+      },
+      "message": "Here are the contact numbers you need:\n\nSales (FUSO/FIAT/IVECO): 9111 0007\n\nSales (FOTON): 9117 0007\n\nBreakdown/Emergency: 9128 5667 (24/7)\n\nMotor Claims/Accidents: 9755 7336\n\nIs there anything else I can help you with?",
+      "checks": [],
+      "ok": true
+    }
+  ]
+}
