@@ -4,6 +4,8 @@ import { AIService, ModeContext } from '../../services/aiService';
 import { DynamicQueryService } from '../../services/dynamicQueryService';
 import { CacheService } from '../../services/cacheService';
 import { AgenticService } from '../../services/agenticService';
+import { rateLimit } from '../../lib/rateLimit';
+import { handleCors } from '../../lib/cors';
 
 const USE_AGENTIC = process.env.USE_AGENTIC === 'true';
 
@@ -26,17 +28,13 @@ export default async function handler(
     res: NextApiResponse<ResponseData>
 ) {
     // CORS headers for Maximo widget integration
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-
-    if (req.method === 'OPTIONS') {
-        return res.status(200).end();
-    }
+    if (handleCors(req, res)) return;
 
     if (req.method !== 'POST') {
         return res.status(405).json({ message: 'Method not allowed' });
     }
+
+    if (rateLimit(req, res)) return;
 
     const { query: rawQuery, regNo, customerCode: inputCustomerCode, history, attachedFile } = req.body;
     const conversationHistory: ConversationMessage[] = history || [];
@@ -1102,10 +1100,10 @@ Location-Specific Contacts:
         }
         return respond("I'm not sure how to help with that. Here's what I can assist with:\n• Vehicle service info (provide registration number)\n• Workshop locations\n• Booking appointments\n• Sales & parts enquiries\n• Breakdown assistance\n\nOr type \"live agent\" to speak with someone.");
 
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Chat API Error:', error);
         return res.status(500).json({
-            message: `Sorry, something went wrong. Error: ${error.message || 'Unknown error'}. Please check your database connection.`
+            message: 'Sorry, something went wrong. Please try again or call our hotline at 6864 0698.'
         });
     }
 }

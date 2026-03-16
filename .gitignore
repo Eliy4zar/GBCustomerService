@@ -27,4 +27,10 @@ Thumbs.db
 *.swp
 *.swo
 
+# Uploads
+.uploads/
+
+# Feedback data
+data/
+
 nul

@@ -14,11 +14,19 @@ const config: sql.config = {
 };
 
 // Maximo Production Database (MAXDB76) - READ ONLY
+// All credentials must be provided via environment variables
+const requiredMaximoVars = ['MAXIMO_DB_USER', 'MAXIMO_DB_PASSWORD', 'MAXIMO_DB_SERVER', 'MAXIMO_DB_DATABASE'] as const;
+for (const envVar of requiredMaximoVars) {
+    if (!process.env[envVar]) {
+        console.error(`Missing required environment variable: ${envVar}`);
+    }
+}
+
 const maximoConfig: sql.config = {
-    user: process.env.MAXIMO_DB_USER || 'ReadUser',
-    password: process.env.MAXIMO_DB_PASSWORD || 'G0ldBell123',
-    server: process.env.MAXIMO_DB_SERVER || 'GBMXD01V.goldbell.com.sg',
-    database: process.env.MAXIMO_DB_DATABASE || 'MAXDB76',
+    user: process.env.MAXIMO_DB_USER,
+    password: process.env.MAXIMO_DB_PASSWORD,
+    server: process.env.MAXIMO_DB_SERVER!,
+    database: process.env.MAXIMO_DB_DATABASE,
     connectionTimeout: 30000,
     requestTimeout: 60000,
     options: {
@@ -42,7 +50,7 @@ export async function executeQuery(query: string, params: { name: string; type: 
         return result.recordset;
     } catch (err) {
         console.error('SQL error', err);
-        throw err;
+        throw new Error('A database error occurred. Please try again later.');
     }
 }
 
@@ -61,6 +69,6 @@ export async function executeMaximoQuery(query: string, params: { name: string; 
         return result.recordset;
     } catch (err) {
         console.error('Maximo SQL error', err);
-        throw err;
+        throw new Error('A database error occurred. Please try again later.');
     }
 }

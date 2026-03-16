@@ -249,7 +249,8 @@ export class VehicleService {
         v.PARTS_CONSUMED as partsConsumed,
         v.PREV_AGREEMENT_NUM as prevAgreementNum,
         v.PREV_CONTRACT_ENDDATE as prevContractEndDate,
-        v.PREV_CONTRACT_TYPE as prevContractType
+        v.PREV_CONTRACT_TYPE as prevContractType,
+        v.GB_DRIVERNAME as driverName
       FROM GBVehicleNextService v WITH(NOLOCK)
       LEFT JOIN LastCompletedService lcs ON lcs.GB_ASSETREGISTRATIONNO = v.Vehicle
       LEFT JOIN ServiceFrequency sf ON sf.GB_ASSETREGISTRATIONNO = v.Vehicle
@@ -319,15 +320,33 @@ export class VehicleService {
     }
 
     /**
-     * Get driver name from Maximo WORKORDER table (most recent work order with driver info)
+     * Get driver name — first from GBVehicleNextService (synced by BOT.py),
+     * then fall back to Maximo WORKORDER if not found.
      */
     static async getDriverName(regNo: string): Promise<{ driverName: string; driverContact: string | null } | null> {
+        // 1. Try GBVehicleNextService (StagingDB, synced by BOT.py) — fast & reliable
+        try {
+            const stagingResult = await executeQuery(
+                `SELECT TOP 1 GB_DRIVERNAME FROM GBVehicleNextService WITH(NOLOCK) WHERE Vehicle = @regNo AND GB_DRIVERNAME IS NOT NULL AND GB_DRIVERNAME != ''`,
+                [{ name: 'regNo', type: sql.NVarChar, value: regNo }]
+            );
+            if (stagingResult[0]?.GB_DRIVERNAME) {
+                return {
+                    driverName: stagingResult[0].GB_DRIVERNAME,
+                    driverContact: null
+                };
+            }
+        } catch (err) {
+            console.error('Failed to fetch driver name from StagingDB:', err);
+        }
+
+        // 2. Fallback to Maximo WORKORDER (live data, includes driver contact)
         try {
             const query = `
                 SELECT TOP 1 w.GB_DRIVERNAME, w.GB_CUSTOMERDRIVERCONT as driverContact
                 FROM WORKORDER w WITH(NOLOCK)
-                JOIN ASSET a WITH(NOLOCK) ON a.ASSETNUM = w.ASSETNUM AND a.SITEID = w.SITEID
-                WHERE (a.gb_registrationno = @regNo OR a.gb_assetregistrationno = @regNo)
+                LEFT JOIN ASSET a WITH(NOLOCK) ON a.ASSETNUM = w.ASSETNUM AND a.SITEID = w.SITEID
+                WHERE (w.gb_assetregistrationno = @regNo OR a.gb_registrationno = @regNo OR a.gb_assetregistrationno = @regNo)
                   AND w.GB_DRIVERNAME IS NOT NULL AND w.GB_DRIVERNAME != ''
                 ORDER BY w.STATUSDATE DESC
             `;

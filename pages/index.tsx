@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import Head from 'next/head';
-import { Send, User, Bot, Sparkles, Paperclip, FileText, X } from 'lucide-react';
+import { Send, User, Bot, Sparkles, Paperclip, FileText, X, ThumbsUp, ThumbsDown } from 'lucide-react';
 import styles from '../styles/Chat.module.css';
 
 interface AttachedFile {
@@ -15,6 +15,7 @@ interface AttachedFile {
 interface Message {
     sender: 'user' | 'bot';
     text: string;
+    messageId?: string;
     suggestions?: string[];
     attachment?: { filename: string; type: string; url: string };
 }
@@ -62,6 +63,9 @@ export default function Home() {
     const [customerCode, setCustomerCode] = useState<string | null>(null);
     const [attachedFile, setAttachedFile] = useState<AttachedFile | null>(null);
     const [isUploading, setIsUploading] = useState(false);
+    const [feedbackGiven, setFeedbackGiven] = useState<Record<string, 'up' | 'down'>>({});
+    const [progressStage, setProgressStage] = useState(0);
+    const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // Use refs for immediate access (React state updates are async)
@@ -69,6 +73,28 @@ export default function Home() {
     const customerCodeRef = useRef<string | null>(null);
     const conversationHistoryRef = useRef<ConversationMessage[]>([]);
     const messagesEndRef = useRef<HTMLDivElement>(null);
+
+    const progressMessages = [
+        'Looking up your information...',
+        'Searching our records...',
+        'Generating response...',
+        'Almost there...',
+    ];
+
+    const startProgressTimer = () => {
+        setProgressStage(0);
+        progressTimerRef.current = setInterval(() => {
+            setProgressStage(prev => Math.min(prev + 1, progressMessages.length - 1));
+        }, 3000);
+    };
+
+    const stopProgressTimer = () => {
+        if (progressTimerRef.current) {
+            clearInterval(progressTimerRef.current);
+            progressTimerRef.current = null;
+        }
+        setProgressStage(0);
+    };
 
     const scrollToBottom = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -115,6 +141,7 @@ export default function Home() {
             attachment: currentFile ? { filename: currentFile.filename, type: currentFile.type, url: currentFile.url } : undefined,
         }]);
         setIsLoading(true);
+        startProgressTimer();
 
         // Add user message to conversation history
         conversationHistoryRef.current.push({
@@ -175,6 +202,7 @@ export default function Home() {
             setMessages(prev => [...prev, {
                 text: data.message,
                 sender: 'bot',
+                messageId: `msg-${Date.now()}`,
                 suggestions: data.suggestions
             }]);
         } catch (error) {
@@ -183,7 +211,21 @@ export default function Home() {
                 sender: 'bot'
             }]);
         } finally {
+            stopProgressTimer();
             setIsLoading(false);
+        }
+    };
+
+    const handleFeedback = async (messageId: string, rating: 'up' | 'down', query: string, response: string) => {
+        setFeedbackGiven(prev => ({ ...prev, [messageId]: rating }));
+        try {
+            await fetch('/api/feedback', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ messageId, rating, query, response }),
+            });
+        } catch {
+            // Feedback is best-effort, don't disrupt UX
         }
     };
 
@@ -249,6 +291,27 @@ export default function Home() {
                                             ))}
                                         </div>
                                     )}
+                                    {/* Feedback buttons */}
+                                    {msg.sender === 'bot' && msg.messageId && idx > 0 && (
+                                        <div className={styles.feedbackRow}>
+                                            <button
+                                                className={`${styles.feedbackBtn} ${feedbackGiven[msg.messageId] === 'up' ? styles.feedbackActive : ''}`}
+                                                onClick={() => handleFeedback(msg.messageId!, 'up', messages[idx - 1]?.text || '', msg.text)}
+                                                disabled={!!feedbackGiven[msg.messageId]}
+                                                title="Helpful"
+                                            >
+                                                <ThumbsUp size={14} />
+                                            </button>
+                                            <button
+                                                className={`${styles.feedbackBtn} ${feedbackGiven[msg.messageId] === 'down' ? styles.feedbackActive : ''}`}
+                                                onClick={() => handleFeedback(msg.messageId!, 'down', messages[idx - 1]?.text || '', msg.text)}
+                                                disabled={!!feedbackGiven[msg.messageId]}
+                                                title="Not helpful"
+                                            >
+                                                <ThumbsDown size={14} />
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         </div>
@@ -260,7 +323,7 @@ export default function Home() {
                                     <Bot size={16} />
                                 </div>
                                 <div className={styles.text}>
-                                    <span className={styles.thinking}>One moment, we are checking....</span>
+                                    <span className={styles.thinking}>{progressMessages[progressStage]}</span>
                                 </div>
                             </div>
                         </div>

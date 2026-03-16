@@ -3,21 +3,21 @@ import formidable from 'formidable';
 import fs from 'fs';
 import path from 'path';
 import { FileProcessingService } from '../../services/fileProcessingService';
+import { rateLimit } from '../../lib/rateLimit';
+import { handleCors } from '../../lib/cors';
 
 export const config = {
     api: { bodyParser: false },
 };
 
-const UPLOAD_DIR = path.join(process.cwd(), 'public', 'uploads');
+const UPLOAD_DIR = path.join(process.cwd(), '.uploads');
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
     // CORS headers
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-    if (req.method === 'OPTIONS') return res.status(200).end();
+    if (handleCors(req, res)) return;
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+    if (rateLimit(req, res)) return;
 
     // Ensure upload dir exists
     if (!fs.existsSync(UPLOAD_DIR)) {
@@ -56,7 +56,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         const newPath = path.join(UPLOAD_DIR, newName);
         fs.renameSync(uploaded.filepath, newPath);
 
-        const fileUrl = `/uploads/${newName}`;
+        const fileUrl = `/api/files/${newName}`;
 
         // Process file content
         const processed = await FileProcessingService.processFile(

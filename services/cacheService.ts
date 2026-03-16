@@ -62,8 +62,8 @@ export class CacheService {
 
         // Implement simple LRU: remove oldest entry if cache is full
         if (this.cache.size >= this.maxCacheSize) {
-            const firstKey = this.cache.keys().next().value;
-            this.cache.delete(firstKey);
+            const firstKey = this.cache.keys().next().value as string | undefined;
+            if (firstKey) this.cache.delete(firstKey);
             console.log(`Cache EVICT (full): ${firstKey}`);
         }
 
