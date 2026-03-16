@@ -95,7 +95,17 @@
       "WebFetch(domain:www.goldbell.com.sg)",
       "WebFetch(domain:whatthelogo.com)",
       "Bash(open http://localhost:3001)",
-      "Bash(cd \"/Users/eliyazar/Documents/MX Project/GBChatbot/GBECustomerServiceBOT\" && npm install formidable @types/formidable pdf-parse 2>&1)"
+      "Bash(cd \"/Users/eliyazar/Documents/MX Project/GBChatbot/GBECustomerServiceBOT\" && npm install formidable @types/formidable pdf-parse 2>&1)",
+      "mcp__plugin_enterprise-data-platform_mssql-maximo-live__connect_database",
+      "mcp__plugin_enterprise-data-platform_mssql-maximo-live__execute_query",
+      "Bash(cd \"/Users/eliyazar/Documents/MX Project/GBChatbot/GBECustomerServiceBOT\" && for q in \\\\\n  \"What is the warranty status for XE6780G?\" \\\\\n  \"What are the contract details for XE6780G?\" \\\\\n  \"How many times has XE6780G been serviced?\" \\\\\n  \"What is the parts consumption for XE6780G?\" \\\\\n  \"What is the last contract for XE6780G?\" \\\\\n  \"When was the last servicing for XE6780G?\" \\\\\n  \"Is XE6780G overdue for servicing?\" \\\\\n  \"What is the servicing analysis for XE6780G?\"; do\n  echo \"=== Q: $q ===\"\n  curl -s -X POST http://localhost:3000/api/chat -H \"Content-Type: application/json\" -d \"{\\\\\"query\\\\\":\\\\\"$q\\\\\"}\" | python3 -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(d.get\\('message','ERROR'\\)\\)\" 2>/dev/null\n  echo \"\"\n  echo \"---\"\n  sleep 1\ndone)",
+      "Bash(grep -r \"credentials\\\\|password\" /Users/eliyazar/Documents/MX\\\\ Project/GBChatbot/GBECustomerServiceBOT/*.md 2>/dev/null | head -20)",
+      "Bash(grep -r \"sk-\\\\|password\\\\|secret\" /Users/eliyazar/Documents/MX\\\\ Project/GBChatbot/GBECustomerServiceBOT/pages --include=\"*.ts\" --include=\"*.tsx\" 2>/dev/null | grep -v node_modules)",
+      "Bash(cd /Users/eliyazar/Documents/MX\\\\ Project/GBChatbot/GBECustomerServiceBOT && grep -n \"eval\\\\|exec\\\\|Function\\\\|child_process\" services/*.ts pages/api/*.ts 2>/dev/null | head -20)",
+      "Bash(cd /Users/eliyazar/Documents/MX\\\\ Project/GBChatbot/GBECustomerServiceBOT && grep -n \"\\\\.query\\\\|raw\\\\|sql\\\\`\" services/vehicleService.ts | head -30)",
+      "Bash(cd /Users/eliyazar/Documents/MX\\\\ Project/GBChatbot/GBECustomerServiceBOT && grep -n \"Authorization\\\\|auth\\\\|token\\\\|authenticate\" pages/api/*.ts lib/*.ts services/*.ts 2>/dev/null | head -20)",
+      "Bash(cd /Users/eliyazar/Documents/MX\\\\ Project/GBChatbot/GBECustomerServiceBOT && grep -n \"@\" lib/cors.ts pages/api/*.ts | head -20)",
+      "Bash(cd /Users/eliyazar/Documents/MX\\\\ Project/GBChatbot/GBECustomerServiceBOT && grep -n \"setHeader\\\\|header\\\\|X-\" pages/api/*.ts next.config.js lib/cors.ts 2>/dev/null | head -30)"
     ],
     "deny": [],
     "ask": []

@@ -35,7 +35,7 @@ const ALL_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
         type: 'function',
         function: {
             name: 'getVehicleDetails',
-            description: 'Get full vehicle details including next service date, mileage, warranty, service package balance, workshop location, and repair history.',
+            description: 'Get full vehicle details including next service date, mileage, warranty, service package balance, workshop location, repair history, contract/agreement details (contract end date, service entitlement, parts entitlement, previous agreement), and internal remarks.',
             parameters: {
                 type: 'object',
                 properties: { regNo: { type: 'string', description: 'Vehicle registration number (e.g. YR1772H)' } },
@@ -47,7 +47,7 @@ const ALL_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
         type: 'function',
         function: {
             name: 'getSalesman',
-            description: 'Get the agreement sales person assigned to a vehicle (from service agreement).',
+            description: 'Get the name of the sales person assigned to a vehicle. Only use this when user specifically asks about who the salesman is, NOT for contract details.',
             parameters: {
                 type: 'object',
                 properties: { regNo: { type: 'string', description: 'Vehicle registration number' } },
@@ -397,6 +397,7 @@ RULES:
 - CRITICAL: When user asks about "last servicing", "when was last service", or any service history question, you MUST call getServiceHistory and show BOTH the most recent SERVICE entry AND the most recent REPAIR entry separately. Label them "Last Service" and "Last Repair" with date and mileage for each. Never show only one type.
 - Each piece of info on its own line with blank lines between sections.
 - End with a helpful follow-up suggestion on its own line.
+- IMPORTANT: When the user asks about "contract details", "agreement", "contract end date", or "last contract", call getVehicleDetails to get contractEndDate, internalRemarks, prevAgreementNum, prevContractEndDate, prevContractType, serviceEntitlement, and partsEntitlement. Parse the internalRemarks field carefully: look for lines containing agreement numbers (like ECVMCP-...) followed by duration (e.g., "7 YEARS OR 700,000km") and date range (e.g., "FROM 01/11/2021 TO 31/10/2028"). The MCP contract line is the main contract — show its agreement number, type, duration, start/end dates, and service count. The WARRANTY line is separate from the contract. Do NOT call getSalesman for contract questions.
 - For off-topic questions, politely redirect: "I specialize in vehicle service enquiries."
 
 CONTACT DIRECTORY:

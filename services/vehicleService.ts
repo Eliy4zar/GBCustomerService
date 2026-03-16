@@ -662,6 +662,7 @@ export class VehicleService {
             customerCode: vehicle.customerCode,
             warrantyStatus,
             warrantyEndDate: vehicle.warrantyEndDate,
+            warrantyExtendDate: vehicle.warrantyExtendDate,
             isWarrantyExtended: !!vehicle.warrantyExtendDate,
             servicePackageTotal: vehicle.servicePackageTotal,
             servicePackageUsed: vehicle.servicePackageUsed,
